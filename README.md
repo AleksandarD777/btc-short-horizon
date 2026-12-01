@@ -80,12 +80,27 @@ DATA_DIR=~/data/raven uv run python scripts/status.py   # file ages, disk, GB to
 
 ### Alerting
 
-`deploy/check_collector.sh` runs from cron every 10 min. It calls
-`scripts/status.py --check` and alerts if any required stream's newest file is
-older than 5 min. forceOrder and depth snapshots are exempt: they are
-legitimately sparse. Alerts go to `$DATA_DIR/alerts.log` and syslog
-(`journalctl -t raven-alert`).
+Pushes go to a phone through [ntfy.sh](https://ntfy.sh) (free app, no account).
+`deploy/notify.sh` runs `scripts/notify.py` from cron in two modes:
+
+- `check`, every minute: one high-priority push for new problems in
+  `events.jsonl` (disconnects, restarts, stops, crashed tasks, failed flushes
+  or snapshots, parse errors, unknown fields) and for any required stream with
+  no file newer than 5 min. A stale stream is pushed once, then once more when
+  it recovers.
+- `summary`, every 30 min: a low-priority push with uptime, reconnects, file
+  freshness, depth-chain breaks and disk. It turns high-priority if anything
+  needs attention.
+
+The topic name is the only credential, so it is a random string kept in
+`~/.config/raven/ntfy_topic` (chmod 600), never in the repo. Messages hold
+stream names, counts and ages only. If a push fails, the error goes to
+`$DATA_DIR/alerts.log` and syslog (`journalctl -t raven-alert`), and the
+next run retries.
 
 ```bash
-crontab -l    # */10 * * * * $HOME/deploy/btc-short-horizon/deploy/check_collector.sh
+crontab -l
+# * * * * *    $HOME/deploy/btc-short-horizon/deploy/notify.sh check
+# */30 * * * * $HOME/deploy/btc-short-horizon/deploy/notify.sh summary
+deploy/notify.sh test    # send one test push
 ```
