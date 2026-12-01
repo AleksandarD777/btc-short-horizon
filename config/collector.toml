@@ -13,6 +13,7 @@ default_silence_warn_s = 60 # warn if a stream has been silent this long
 # pushes forceOrder when a liquidation happens.
 [silence_warn_s]
 forceOrder = 1800
+depth_snapshot = 1500  # one every 600 s; warn after two are missed
 
 # Spot: one combined-stream connection.
 [[connections]]
