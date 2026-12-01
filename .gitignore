@@ -1,1 +1,8 @@
 documents/*.pdf
+.venv/
+__pycache__/
+.pytest_cache/
+.ruff_cache/
+.env
+*.parquet
+!sample_data/**/*.parquet
