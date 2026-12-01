@@ -1,0 +1,43 @@
+# Live collector settings. Read by src/collector/settings.py.
+# URLs checked against developers.binance.com on 2026-12-01.
+
+symbol = "BTCUSDT"
+
+flush_interval_s = 60       # how often buffered rows become a new Parquet part file
+snapshot_interval_s = 600   # periodic REST depth snapshot, on top of one per (re)connect
+snapshot_limit = 1000       # levels per side in each REST snapshot
+health_interval_s = 60      # per-stream message counts and loop lag are logged this often
+default_silence_warn_s = 60 # warn if a stream has been silent this long
+
+# Streams that are legitimately quiet get a longer threshold. Binance only
+# pushes forceOrder when a liquidation happens.
+[silence_warn_s]
+forceOrder = 1800
+depth_snapshot = 1500  # one every 600 s; warn after two are missed
+
+# Spot: one combined-stream connection.
+[[connections]]
+name = "spot"
+venue = "binance_spot"
+base_url = "wss://stream.binance.com:9443/stream?streams="
+streams = ["bookTicker", "aggTrade", "depth@100ms"]
+
+# USD-M futures: since 2026-04-23 streams are routed by path. bookTicker and
+# depth live on /public; aggTrade, markPrice and forceOrder on /market.
+# A stream on the wrong path delivers nothing and raises no error.
+[[connections]]
+name = "um_public"
+venue = "binance_um"
+base_url = "wss://fstream.binance.com/public/stream?streams="
+streams = ["bookTicker", "depth@100ms"]
+
+[[connections]]
+name = "um_market"
+venue = "binance_um"
+base_url = "wss://fstream.binance.com/market/stream?streams="
+streams = ["aggTrade", "markPrice@1s", "forceOrder"]
+
+# REST order-book snapshots, one per venue that has a depth stream.
+[snapshot_urls]
+binance_spot = "https://api.binance.com/api/v3/depth"
+binance_um = "https://fapi.binance.com/fapi/v1/depth"

@@ -1,0 +1,23 @@
+# systemd USER unit for the live collector.
+# Runs from the deploy worktree, never from the working copy (see README).
+# Install: systemctl --user link ~/deploy/btc-short-horizon/deploy/raven-collector.service
+#          systemctl --user enable --now raven-collector
+
+[Unit]
+Description=Raven BTCUSDT live collector (Binance spot + USD-M perp)
+
+[Service]
+Type=simple
+WorkingDirectory=%h/deploy/btc-short-horizon
+Environment=DATA_DIR=%h/data/raven
+# --frozen: use exactly the committed uv.lock; --no-dev: skip pytest/ruff.
+ExecStart=%h/.local/bin/uv run --frozen --no-dev python -m collector
+# Come back after any exit: crash, kill, or a bug that ends a task.
+Restart=always
+RestartSec=5
+# SIGTERM triggers the final flush; give it time before SIGKILL.
+KillSignal=SIGTERM
+TimeoutStopSec=30
+
+[Install]
+WantedBy=default.target
