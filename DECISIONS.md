@@ -68,4 +68,23 @@ Sources disagreed on the TWAP length, so I looked it up.
  
 - **5 min contracts:** it was 30s from 7 Aug, then changed to 60s on 14 Aug. The open and the close price are both averaged over 60s. So I care about the last 60s before a boundary and the first 60s after it.
 - **Hourly contracts:** still settle on the Binance 1h candle (close vs open). No averaging, so pushing the price should still work here.
+  
+---
  
+## 1 Dec: Collector design
+ 
+- **Three connections, not two.** Since 23 Apr 2026 Binance routes perp streams by path: bookTicker and depth on `/public`, aggTrade/markPrice/forceOrder on `/market`. I tested the old `fstream.binance.com/stream` URL: it connects fine and delivers nothing, no error. So: spot, perp-public, perp-market.
+- **Raw only, no live order book.** I store every diff and a REST snapshot after every (re)connect and every 10 min, and rebuild books offline. A bug in a live book corrupts data forever; a bug in offline code can be fixed and re-run. Rejected: maintaining the 10-level book live.
+- **Prices as float64, not strings.** Binance sends at most 8 decimals and well under 15 significant digits, which float64 round-trips exactly. Strings would make every later step parse again.
+- **`run_id` + `conn_id` on every row.** `conn_id` counts reconnects within a process; `run_id` (process start, µs) tells restarts apart. Together they mark every seam where depth must be resynced.
+- **forceOrder may be silent.** Binance only pushes it on a BTCUSDT liquidation (at most one per second). Its silence warning is 30 min, not 60 s. Checked the routing is right: `!forceOrder@arr` on `/market` gave 39 liquidations in 80 s market-wide, none on BTCUSDT.
+ 
+---
+ 
+## 1 Dec: What ts_local actually measures
+ 
+`ts_local` is stamped when the asyncio loop hands the message to my code, not when the kernel received it. If the loop is busy, messages wait in the socket and are stamped late. So the collector measures its own loop lag every minute (sleep 100 ms, record how late it wakes; max and p99 go to `events.jsonl`).
+ 
+First run: flushes stalled the loop up to 228 ms, even though the Parquet write ran in a thread, because converting Python dicts to Arrow holds the GIL. Now the conversion runs on the loop in 2000-row slices and only compression/fsync/rename go to the thread. Max lag is now ~30–45 ms, p99 under 10 ms. Rejected: flushing every 10 s (also helps, but 6x more files).
+ 
+Also: `ts_local − ts_exchange` is ~110–170 ms. The clock is NTP-synced to under 1 ms, so that is the network path from my EU VPS to Binance. Any perp→spot timing I measure includes it.
