@@ -1,5 +1,10 @@
+import asyncio
+
+import pyarrow as pa
 import pyarrow.parquet as pq
 
+from collector import flush
+from collector.schemas import SCHEMAS
 from collector.writer import US_PER_HOUR, TableBuffer, write_parts
 
 
@@ -22,6 +27,10 @@ def make_row(ts_local):
     }
 
 
+def to_table(rows):
+    return pa.Table.from_pylist(rows, schema=SCHEMAS["bookTicker"])
+
+
 # 2026-12-01 19:59:59.9 and 20:00:00.1 UTC: two different hour partitions.
 HOUR_20 = 1_796_155_200_000_000
 assert HOUR_20 % US_PER_HOUR == 0
@@ -29,7 +38,7 @@ assert HOUR_20 % US_PER_HOUR == 0
 
 def test_rows_straddling_an_hour_go_to_two_partitions(tmp_path):
     rows = [make_row(HOUR_20 - 100_000), make_row(HOUR_20 + 100_000)]
-    paths = write_parts(tmp_path, "binance_spot", "bookTicker", rows)
+    paths = write_parts(tmp_path, "binance_spot", "bookTicker", to_table(rows))
 
     dirs = sorted(p.parent.relative_to(tmp_path).as_posix() for p in paths)
     assert dirs == [
@@ -40,7 +49,7 @@ def test_rows_straddling_an_hour_go_to_two_partitions(tmp_path):
 
 def test_no_temp_files_left_and_data_round_trips(tmp_path):
     rows = [make_row(HOUR_20 + i) for i in range(3)]
-    (path,) = write_parts(tmp_path, "binance_spot", "bookTicker", rows)
+    (path,) = write_parts(tmp_path, "binance_spot", "bookTicker", to_table(rows))
 
     assert list(tmp_path.rglob("*.tmp")) == []
     table = pq.read_table(path)
@@ -55,3 +64,10 @@ def test_swap_hands_over_rows_and_starts_empty():
     buffer.append(make_row(2))
     assert [r["ts_local"] for r in taken] == [1]
     assert [r["ts_local"] for r in buffer.rows] == [2]
+
+
+def test_rows_to_table_keeps_order_across_slices(monkeypatch):
+    monkeypatch.setattr(flush, "CONVERT_CHUNK_ROWS", 2)  # force three slices
+    rows = [make_row(HOUR_20 + i) for i in range(5)]
+    table = asyncio.run(flush.rows_to_table(rows, SCHEMAS["bookTicker"]))
+    assert table.column("ts_local").to_pylist() == [r["ts_local"] for r in rows]

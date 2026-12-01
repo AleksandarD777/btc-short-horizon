@@ -11,9 +11,8 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 import pyarrow as pa
+import pyarrow.compute as pc
 import pyarrow.parquet as pq
-
-from collector.schemas import SCHEMAS
 
 US_PER_HOUR = 3_600_000_000
 
@@ -47,27 +46,30 @@ def partition_dir(data_dir: Path, venue: str, table: str, hour_index: int) -> Pa
     return data_dir / venue / table / f"date={start:%Y-%m-%d}" / f"hour={start:%H}"
 
 
-def group_by_hour(rows: list[dict]) -> dict[int, list[dict]]:
-    """Split rows by the UTC hour of their ts_local, keeping arrival order."""
-    groups: dict[int, list[dict]] = {}
-    for row in rows:
-        hour_index = row["ts_local"] // US_PER_HOUR
-        groups.setdefault(hour_index, []).append(row)
-    return groups
+def split_by_hour(table: pa.Table) -> dict[int, pa.Table]:
+    """Split a table by the UTC hour of ts_local, keeping row order.
+
+    Uses pyarrow compute, which releases the GIL, so this is safe in a thread.
+    """
+    hour_index = pc.divide(table["ts_local"], US_PER_HOUR)  # integer division
+    parts = {}
+    for hour in pc.unique(hour_index).to_pylist():
+        parts[hour] = table.filter(pc.equal(hour_index, hour))
+    return parts
 
 
-def write_part(rows: list[dict], schema: pa.Schema, directory: Path) -> Path:
-    """Write rows to a new part file atomically: temp name, fsync, rename.
+def write_part(table: pa.Table, directory: Path) -> Path:
+    """Write a table to a new part file atomically: temp name, fsync, rename.
 
     A crash mid-write leaves only a hidden .tmp file, never a half-written
     .parquet that readers would pick up.
     """
     directory.mkdir(parents=True, exist_ok=True)
-    name = f"part-{rows[0]['ts_local']}-{uuid.uuid4().hex[:8]}.parquet"
+    first_ts_local = table["ts_local"][0].as_py()
+    name = f"part-{first_ts_local}-{uuid.uuid4().hex[:8]}.parquet"
     final_path = directory / name
     tmp_path = directory / f".{name}.tmp"
 
-    table = pa.Table.from_pylist(rows, schema=schema)
     with open(tmp_path, "wb") as f:
         pq.write_table(table, f, compression="zstd")
         f.flush()
@@ -76,14 +78,13 @@ def write_part(rows: list[dict], schema: pa.Schema, directory: Path) -> Path:
     return final_path
 
 
-def write_parts(data_dir: Path, venue: str, table: str, rows: list[dict]) -> list[Path]:
-    """Write one part file per UTC hour touched by these rows.
+def write_parts(data_dir: Path, venue: str, name: str, table: pa.Table) -> list[Path]:
+    """Write one part file per UTC hour touched by this table.
 
     Blocking (disk I/O): call it via asyncio.to_thread, never on the loop.
     """
-    schema = SCHEMAS[table]
     paths = []
-    for hour_index, hour_rows in group_by_hour(rows).items():
-        directory = partition_dir(data_dir, venue, table, hour_index)
-        paths.append(write_part(hour_rows, schema, directory))
+    for hour_index, hour_table in split_by_hour(table).items():
+        directory = partition_dir(data_dir, venue, name, hour_index)
+        paths.append(write_part(hour_table, directory))
     return paths
