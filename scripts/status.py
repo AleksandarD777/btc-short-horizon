@@ -1,13 +1,17 @@
-"""Print collector status: newest file age per stream, disk, today's volume, reconnects.
+"""Print collector status: file ages, disk, today's volume, reconnects, depth chain.
 
     DATA_DIR=~/data/raven uv run python scripts/status.py
     DATA_DIR=~/data/raven uv run python scripts/status.py --check --max-age-s 300
+
+The depth chain check reads all of today's depth diffs, so it is only in the
+full report, not in --check.
 
 --check prints only problems and exits 1 if any required stream's newest
 Parquet file is older than --max-age-s (or missing). Cron uses this mode.
 """
 
 import argparse
+import itertools
 import json
 import os
 import shutil
@@ -15,6 +19,8 @@ import sys
 import time
 from datetime import UTC, datetime
 from pathlib import Path
+
+import pyarrow.parquet as pq
 
 # Streams that must keep writing. A file lands every flush (60 s), so a stale
 # newest file means the stream or the whole collector has stopped.
@@ -89,6 +95,44 @@ def connection_counts_since(events_path: Path, since_us: int) -> dict:
     return counts
 
 
+def count_chain_breaks(diffs: list[dict], venue: str) -> int:
+    """Count depth diffs that do not link to the previous diff of their connection."""
+    # Binance's sync rules: on spot a diff's first ID is the previous diff's
+    # last ID + 1; on the perp each diff carries the previous last ID as `pu`.
+    # One break means at least one diff was lost and the book must be resynced.
+    ordered = sorted(
+        diffs, key=lambda d: (d["run_id"], d["conn_id"], d["final_update_id"])
+    )
+    breaks = 0
+    for prev, cur in itertools.pairwise(ordered):
+        if (prev["run_id"], prev["conn_id"]) != (cur["run_id"], cur["conn_id"]):
+            # A new connection starts a new chain; its REST snapshot resyncs it.
+            continue
+        if venue == "binance_um":
+            linked = cur["prev_final_update_id"] == prev["final_update_id"]
+        else:
+            linked = cur["first_update_id"] == prev["final_update_id"] + 1
+        if not linked:
+            breaks += 1
+    return breaks
+
+
+def depth_chain_on(data_dir: Path, venue: str, date: str) -> dict | None:
+    """Return diff, connection and break counts for one venue's depth on a date."""
+    files = sorted(data_dir.glob(f"{venue}/depth/date={date}/*/*.parquet"))
+    if not files:
+        return None
+    columns = ["run_id", "conn_id", "first_update_id", "final_update_id"]
+    if venue == "binance_um":
+        columns.append("prev_final_update_id")
+    diffs = pq.read_table(files, columns=columns).to_pylist()
+    return {
+        "diffs": len(diffs),
+        "connections": len({(d["run_id"], d["conn_id"]) for d in diffs}),
+        "breaks": count_chain_breaks(diffs, venue),
+    }
+
+
 def stale_streams(ages: dict[str, float | None], max_age_s: float) -> list[str]:
     """Return problems for required streams that are missing or too old."""
     problems = []
@@ -147,6 +191,18 @@ def main() -> int:
         f"Today (UTC):          {counts['process_starts']} process starts, "
         f"{counts['connects']} connects, reconnects by connection: {counts['reconnects'] or 'none'}"
     )
+
+    print("\nDepth update-ID chain today (UTC), breaks within a connection:")
+    for venue in ["binance_spot", "binance_um"]:
+        chain = depth_chain_on(data_dir, venue, f"{today:%Y-%m-%d}")
+        if chain is None:
+            print(f"  {venue:14} no depth files")
+            continue
+        flag = "  LOST DIFFS" if chain["breaks"] else ""
+        print(
+            f"  {venue:14} {chain['diffs']} diffs, {chain['connections']} connections, "
+            f"{chain['breaks']} breaks{flag}"
+        )
     return 1 if problems else 0
 
 

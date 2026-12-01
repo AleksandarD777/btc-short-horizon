@@ -24,6 +24,8 @@ line-length = 88
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+# scripts/ is not a package; this lets tests import status.py directly.
+pythonpath = ["scripts"]
 
 [dependency-groups]
 dev = [
