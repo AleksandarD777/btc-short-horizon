@@ -65,6 +65,8 @@ Watch it:
 
 ```bash
 systemctl --user status raven-collector
-journalctl --user -u raven-collector -f
+# This VPS's journal is volatile, so `journalctl --user` shows nothing; filter the
+# system journal instead. events.jsonl is the durable record.
+journalctl _SYSTEMD_USER_UNIT=raven-collector.service -f
 tail -f ~/data/raven/events.jsonl
 ```
