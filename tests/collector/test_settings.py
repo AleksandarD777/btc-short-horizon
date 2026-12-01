@@ -28,3 +28,10 @@ def test_table_name_strips_speed_suffix():
     assert table_name("depth@100ms") == "depth"
     assert table_name("markPrice@1s") == "markPrice"
     assert table_name("aggTrade") == "aggTrade"
+
+
+def test_force_order_never_counts_as_silent(monkeypatch):
+    monkeypatch.setenv("DATA_DIR", "/tmp/x")
+    settings = load_settings(CONFIG)
+    assert settings.silence_threshold_s("forceOrder") == float("inf")
+    assert settings.silence_threshold_s("bookTicker") == 60

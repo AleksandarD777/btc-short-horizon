@@ -9,10 +9,11 @@ snapshot_limit = 1000       # levels per side in each REST snapshot
 health_interval_s = 60      # per-stream message counts and loop lag are logged this often
 default_silence_warn_s = 60 # warn if a stream has been silent this long
 
-# Streams that are legitimately quiet get a longer threshold. Binance only
-# pushes forceOrder when a liquidation happens.
+# Streams that are legitimately quiet get a longer threshold, or `inf` for
+# no alert at all. Binance only pushes forceOrder when a BTCUSDT liquidation
+# happens, so a quiet hour says nothing about the connection.
 [silence_warn_s]
-forceOrder = 1800
+forceOrder = inf
 depth_snapshot = 1500  # one every 600 s; warn after two are missed
 
 # Spot: one combined-stream connection.
