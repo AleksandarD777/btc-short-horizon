@@ -28,6 +28,12 @@ events.jsonl   connect/disconnect/snapshot/flush events, per-minute counts and l
 
 Settings live in `config/collector.toml`.
 
+### Data captured
+
+- **Continuous capture since 2026-12-01 20:00:41 UTC** (run `1796155240829954`).
+- Before that, 19:57:24–20:00:31 UTC, a first service run that I stopped to test
+  restarts, leaving a ~10 s gap. It's kept, and it shows up as a separate `run_id`.
+
 ### Run it by hand
 
 ```bash
@@ -69,4 +75,17 @@ systemctl --user status raven-collector
 # system journal instead. events.jsonl is the durable record.
 journalctl _SYSTEMD_USER_UNIT=raven-collector.service -f
 tail -f ~/data/raven/events.jsonl
+DATA_DIR=~/data/raven uv run python scripts/status.py   # file ages, disk, GB today, reconnects
+```
+
+### Alerting
+
+`deploy/check_collector.sh` runs from cron every 10 min. It calls
+`scripts/status.py --check` and alerts if any required stream's newest file is
+older than 5 min. forceOrder and depth snapshots are exempt: they are
+legitimately sparse. Alerts go to `$DATA_DIR/alerts.log` and syslog
+(`journalctl -t raven-alert`).
+
+```bash
+crontab -l    # */10 * * * * $HOME/deploy/btc-short-horizon/deploy/check_collector.sh
 ```
