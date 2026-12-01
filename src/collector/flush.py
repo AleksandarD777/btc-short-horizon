@@ -5,6 +5,7 @@ import time
 
 import pyarrow as pa
 
+from collector.health import summarize_lag
 from collector.schemas import SCHEMAS
 from collector.state import CollectorState
 from collector.writer import write_parts
@@ -30,9 +31,27 @@ async def flush_all(state: CollectorState) -> None:
 
     The swap is instant and the Arrow conversion runs on the loop in small
     slices. Splitting by hour, compression, fsync and rename release the GIL
-    and run in a worker thread. Neither delays ts_local stamps by much.
+    and run in a worker thread. Neither delays ts_local stamps by much; the
+    flush event records the loop lag seen while it ran, to keep checking that.
     """
     started = time.monotonic()
+    state.flush_lag_ms = []  # the lag probe now also records into this list
+    try:
+        written = await write_all_buffers(state)
+    finally:
+        flush_lag_ms = state.flush_lag_ms
+        state.flush_lag_ms = None
+    state.events.write(
+        "flush",
+        rows=written,
+        duration_ms=round((time.monotonic() - started) * 1000, 1),
+        # A flush lasts a few probe intervals, so n is small and p99 ~ max.
+        loop_lag=summarize_lag(flush_lag_ms),
+    )
+
+
+async def write_all_buffers(state: CollectorState) -> dict[str, int]:
+    """Write each non-empty buffer; return rows written per stream."""
     written = {}
     for key, buffer in state.buffers.items():
         rows = buffer.swap()
@@ -52,9 +71,7 @@ async def flush_all(state: CollectorState) -> None:
             )
             continue
         written[key] = len(rows)
-    state.events.write(
-        "flush", rows=written, duration_ms=round((time.monotonic() - started) * 1000, 1)
-    )
+    return written
 
 
 async def periodic_flush(state: CollectorState) -> None:

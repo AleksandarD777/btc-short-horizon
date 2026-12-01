@@ -34,6 +34,9 @@ class CollectorState:
         self.reported: set[str] = set()
         # Loop-lag samples in ms since the last health report.
         self.loop_lag_ms: list[float] = []
+        # While a flush runs, lag samples are also collected here, so each
+        # flush event can report the stall it caused. None = no flush running.
+        self.flush_lag_ms: list[float] | None = None
         # Fire-and-forget tasks (snapshots) need a reference or they can be
         # garbage-collected before they finish.
         self.background_tasks: set = set()

@@ -71,3 +71,30 @@ def test_rows_to_table_keeps_order_across_slices(monkeypatch):
     rows = [make_row(HOUR_20 + i) for i in range(5)]
     table = asyncio.run(flush.rows_to_table(rows, SCHEMAS["bookTicker"]))
     assert table.column("ts_local").to_pylist() == [r["ts_local"] for r in rows]
+
+
+def test_flush_event_reports_loop_lag_and_stops_collecting(tmp_path):
+    from types import SimpleNamespace
+
+    class FakeEvents:
+        def __init__(self):
+            self.records = []
+
+        def write(self, event, **fields):
+            self.records.append((event, fields))
+
+    buffer = TableBuffer("binance_spot", "bookTicker")
+    buffer.append(make_row(HOUR_20))
+    state = SimpleNamespace(
+        settings=SimpleNamespace(data_dir=tmp_path),
+        buffers={"binance_spot/bookTicker": buffer},
+        events=FakeEvents(),
+        flush_lag_ms=None,
+    )
+    asyncio.run(flush.flush_all(state))
+
+    event, fields = state.events.records[-1]
+    assert event == "flush"
+    assert fields["rows"] == {"binance_spot/bookTicker": 1}
+    assert set(fields["loop_lag"]) == {"n", "max_ms", "p99_ms"}
+    assert state.flush_lag_ms is None  # probe stops attributing lag to flushes

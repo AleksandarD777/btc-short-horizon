@@ -37,8 +37,10 @@ async def measure_loop_lag(state: CollectorState) -> None:
     while True:
         start = loop.time()
         await asyncio.sleep(LAG_PROBE_INTERVAL_S)
-        late_s = loop.time() - start - LAG_PROBE_INTERVAL_S
-        state.loop_lag_ms.append(late_s * 1000)
+        lag_ms = (loop.time() - start - LAG_PROBE_INTERVAL_S) * 1000
+        state.loop_lag_ms.append(lag_ms)
+        if state.flush_lag_ms is not None:
+            state.flush_lag_ms.append(lag_ms)
 
 
 async def report_health(state: CollectorState) -> None:
