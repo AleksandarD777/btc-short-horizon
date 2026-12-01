@@ -88,3 +88,9 @@ Sources disagreed on the TWAP length, so I looked it up.
 First run: flushes stalled the loop up to 228 ms, even though the Parquet write ran in a thread, because converting Python dicts to Arrow holds the GIL. Now the conversion runs on the loop in 2000-row slices and only compression/fsync/rename go to the thread. Max lag is now ~30–45 ms, p99 under 10 ms. Rejected: flushing every 10 s (also helps, but 6x more files).
  
 Also: `ts_local − ts_exchange` is ~110–170 ms. The clock is NTP-synced to under 1 ms, so that is the network path from my EU VPS to Binance. Any perp→spot timing I measure includes it.
+ 
+---
+ 
+## 1 Dec: Which exchange time is ts_exchange?
+ 
+Binance sends two times on aggTrade: `E` (event time, when Binance pushed the message) and `T` (trade time, when the match happened). `ts_exchange` is `E` on every table, so it always means the same thing; `T` is kept as `ts_trade`. From the first ~40k trades: spot E−T is 0 ms at the median (12 ms p99); perp E−T reaches 151 ms at p99, because the perp aggTrade stream is batched every 100 ms. So for "when did the trade happen" use `ts_trade`; for features, neither: only `ts_local`.
