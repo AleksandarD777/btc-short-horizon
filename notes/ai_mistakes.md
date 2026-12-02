@@ -8,3 +8,6 @@ One line each: what the assistant got wrong, and how it was caught.
 - 2 Dec: First version of the book_valid check reported 99.999% coverage, above the 99.49% uptime: it counted the freeze and the time between connections as "valid". Caught by comparing the two numbers; fixed before reporting.
 - 2 Dec, step 5: my first "break each test once" round was invalid: restoring a file to the same size in the same second left Python's stale bytecode in place, so one break showed up as a different test failing, and the ratio test passed a break because its baseline was all ones. Reran with bytecode off and a stronger test.
 - 2 Dec: Wrote two wrong expected values in the funding-window test (both edges of a half-open window); the code was right. Caught when the new test failed before any break.
+- 2 Dec, baseline: scored forecasts of exactly 0 as wrong in directional accuracy, which put the naive model at 0.31 despite a positive IC. Caught by that mismatch; a no-call now counts as 0.5.
+- 2 Dec, baseline: the ridge alpha grid stopped at 10⁴ and most folds chose the edge. Caught by reading the per-fold alphas; grid extended to 10⁶.
+- 2 Dec, baseline: the beta test used y = 2x, which can't tell a fit with an intercept from one without, so a broken beta passed. Caught in the break round; the test now uses y = 2x + 5.
