@@ -82,8 +82,8 @@ DATA_DIR=~/data/raven uv run python scripts/status.py   # file ages, disk, GB to
 
 ### Memory protection (one-time setup, root)
 
-The VPS has 12 GB and is shared with research jobs; on 2 Dec a 10.7 GB job
-froze it for 6 min. Research jobs run capped
+The VPS (12 GB) is shared; on 2 Dec another user's job ran out of memory and
+froze the machine for 6 min. Research jobs run capped
 (`systemd-run --user --scope -p MemoryMax=6G ...`); on top of that:
 
 ```bash

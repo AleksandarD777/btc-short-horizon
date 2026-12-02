@@ -3,10 +3,14 @@
 Collector incidents for the data-quality report. Exact gap edges are in
 `config/known_gaps.toml`, which the gap mask reads.
 
-## 2026-12-02 15:09:19–15:15:26 UTC: VPS out of memory (367 s)
+## 2026-12-02 15:09:19–15:15:26 UTC: machine froze for 6 minutes (367 s)
 
-- **What:** a Python process from another account on the VPS (uid 1001) grew to
-  10.7 GB of 12 GB RAM; with no swap the whole machine stalled until the kernel
+**For the report:** shared VPS, another user's job ran out of memory, machine
+froze for 6 minutes.
+
+
+- **What:** the VPS is shared, and another user's job grew to 10.7 GB of
+  the 12 GB RAM; with no swap the whole machine stalled until the kernel
   OOM killer killed it at 15:15:22 UTC. The collector was not killed but was
   frozen: no rows in any stream from 15:09:19.105 to 15:15:22.6.
 - **Late rows:** messages queued in the socket buffers during the freeze were read
@@ -19,5 +23,5 @@ Collector incidents for the data-quality report. Exact gap edges are in
   stayed up. Depth update-ID chains: 0 breaks within any connection.
 - **Detected by:** loop-lag event (max 365 s) and per-stream message gaps.
   The kernel log shows the OOM kill.
-- **Fixes:** research jobs capped at 6 GB and chunked (CLAUDE.md); 2 GB swap and
+- **Fixes:** my research jobs capped at 6 GB and chunked (CLAUDE.md); 2 GB swap and
   earlyoom; collector `OOMScoreAdjust=-500` (README, "Memory protection").

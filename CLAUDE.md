@@ -39,7 +39,8 @@ Prefer simple, correct and explainable over clever.
 - **Memory: the collector shares a 12 GB VPS.** Every research script runs under
   `systemd-run --user --scope -p MemoryMax=6G uv run python scripts/...`, and
   processes data in chunks (per hour or day), never all of it at once.
-  (2 Dec: a 10.7 GB job froze the VPS for 6 min and cost collector data.)
+  (The VPS is shared: on 2 Dec another user's job ran out of memory and froze
+  the machine for 6 min, costing collector data.)
 
 ## Git workflow
 
