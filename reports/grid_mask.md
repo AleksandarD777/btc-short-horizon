@@ -1,17 +1,17 @@
 ## Grid and gap mask
 
-1 s grid on `ts_local`, 01 Dec 20:00:42 UTC to 02 Dec 20:11:39 UTC: **87,058** points. A point is dropped if its feature window [t − 60 s, t] or label window [t, t + 30 s] touches a gap (known gaps plus connection seams on spot, perp-public and perp-market).
+1 s grid on `ts_local`, 01 Dec 20:00:42 UTC to 02 Dec 22:13:50 UTC: **94,389** points. A point is dropped if its feature window [t − 60 s, t] or label window [t, t + 30 s] touches a gap (known gaps plus connection seams on spot, perp-public and perp-market).
 
 | | points | share |
 |---|---|---|
-| kept | 86,423 | 99.271% |
-| dropped: feature window only | 180 | 0.207% |
-| dropped: label window only | 60 | 0.069% |
-| dropped: both windows | 395 | 0.454% |
+| kept | 93,754 | 99.327% |
+| dropped: feature window only | 180 | 0.191% |
+| dropped: label window only | 60 | 0.064% |
+| dropped: both windows | 395 | 0.418% |
 
 Of the kept points:
 
-- late flag (a row > 1 s late in the window): 952
+- late flag (a row > 1 s late in the window): 1,061
 - y5 NaN (no mid at t+5 s: end of data or cutoff): 5
 - y30 NaN (no mid at t+30 s: end of data or cutoff): 30
 

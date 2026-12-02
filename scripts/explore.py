@@ -44,8 +44,13 @@ MAX_XCORR_STEPS = 20  # ±2 s
 BEFORE_S, AFTER_S = 180, 60  # event window around each boundary
 BASELINE = slice(0, 120)  # -180..-60 s
 LAST_10S = slice(170, 180)  # -10..0 s
+FIRST_10S = slice(180, 190)  # 0..+10 s
 N_BOOT = 1000
-MEASURES = {"Trades per second": "trades", "Volume (BTC/s)": "volume"}
+MEASURES = {
+    "Trades per second": "trades",
+    "Volume (BTC/s)": "volume",
+    "|1 s mid return| (bp)": "abs_return",
+}
 SEED = 7
 
 
@@ -137,8 +142,13 @@ def boundaries(grid: dict) -> dict[str, np.ndarray]:
     return {c: np.array(v, dtype=np.int64) for c, v in out.items()}
 
 
-def event_study(grid: dict, act: dict, events: dict, rng) -> tuple:
-    """Return plot curves and H1 table rows, with and without funding windows."""
+def event_study(grid: dict, series: dict, events: dict, rng) -> tuple:
+    """Return plot curves and table rows for every class, with and without funding.
+
+    Hourly, 15 min and 5 min boundaries are compared with plain minute
+    boundaries, which sit at the same seconds of the minute; the :30 placebo
+    is kept only as a rough check on the minute class.
+    """
     first_s = int(grid["t"][0]) // 1_000_000
     # Every class twice: all events, and only those whose window holds no
     # funding settlement (for hourly: the 00, 08 and 16 UTC boundaries).
@@ -151,36 +161,40 @@ def event_study(grid: dict, act: dict, events: dict, rng) -> tuple:
     for label, key in MEASURES.items():
         sums = {
             g: hour_sums(
-                event_windows(act[key], first_s, ev, BEFORE_S, AFTER_S), ev, hours
+                event_windows(series[key], first_s, ev, BEFORE_S, AFTER_S), ev, hours
             )
             for g, ev in groups.items()
         }
-        # Each group is compared with the placebo from the same funding set.
-        result = {}
+        result = {"before": {}, "after": {}, "check": {}}
         for suffix in ["", ", no funding"]:
             part = {
                 g: s
                 for g, s in sums.items()
                 if g.endswith(", no funding") == bool(suffix)
             }
-            result |= bootstrap_hours(
-                part, f"placebo :30{suffix}", LAST_10S, BASELINE, N_BOOT, rng
+            ref = f"minute{suffix}"
+            for name, window in [("before", LAST_10S), ("after", FIRST_10S)]:
+                result[name] |= bootstrap_hours(
+                    part, ref, window, BASELINE, N_BOOT, rng
+                )
+            pair = {g: part[g] for g in [ref, f"placebo :30{suffix}"]}
+            result["check"] |= bootstrap_hours(
+                pair, f"placebo :30{suffix}", LAST_10S, BASELINE, N_BOOT, rng
             )
-        curves[label] = {g: r["curve"] for g, r in result.items()}
+        curves[label] = {g: r["curve"] for g, r in result["before"].items()}
         stats[key] = result
     rows = []
     for g, ev in groups.items():
-        signed = event_windows(act["signed"], first_s, ev, BEFORE_S, AFTER_S)
-        rows.append(
-            {
-                "class": g,
-                "n": len(ev),
-                "hours": len(np.unique(ev // 3600)),
-                "trades": stats["trades"][g],
-                "volume": stats["volume"][g],
-                "signed_last10": float(signed[:, LAST_10S].mean()),
-            }
-        )
+        signed = event_windows(series["signed"], first_s, ev, BEFORE_S, AFTER_S)
+        row = {
+            "class": g,
+            "n": len(ev),
+            "hours": len(np.unique(ev // 3600)),
+            "signed_last10": float(signed[:, LAST_10S].mean()),
+        }
+        for key in MEASURES.values():
+            row[key] = {name: stats[key][name].get(g) for name in stats[key]}
+        rows.append(row)
     return curves, rows
 
 
@@ -229,35 +243,70 @@ def markdown(target_stats, shares, acfs, lags_ms, ccf, h1_rows, period_text) -> 
     out.append(f"Within ±500 ms: {cells}.\n")
     out.append("![Lead-lag](reports/figures/spot_perp_xcorr.png)\n")
 
-    out.append("### H1: activity in the last 10 s before a boundary\n")
+    out.append("### Event study around boundaries\n")
     out.append(
-        "Spot aggTrade on exchange trade time T. Ratio = mean in −10…0 s / mean "
-        "in −180…−60 s; Δ = ratio − placebo ratio (same funding set), 95% "
-        "bootstrap CI resampling whole UTC hours, paired with the placebo. "
-        "*No funding* drops events whose window holds a funding settlement "
-        "(00, 08, 16 UTC). Signed flow: mean taker buy − sell in −10…0 s.\n"
+        "Ratio = mean in a window / mean in −180…−60 s, per class. Δ = class "
+        "ratio − plain-minute ratio: minute boundaries sit at the same seconds "
+        "of the minute, so the within-minute cycle cancels. 95% bootstrap CI "
+        "resampling whole UTC hours, paired. *No funding* drops events whose "
+        "window holds a funding settlement (00, 08, 16 UTC). Trades and volume: "
+        "spot aggTrade on exchange trade time T. |r|: mean |1 s spot mid "
+        "return| on the `ts_local` grid (about 0.12 s after T).\n"
     )
-    for suffix, title in [("", "All boundaries"), (", no funding", "No funding")]:
-        out.append(f"**{title}**\n")
+
+    def cell(stat: dict | None) -> str:
+        if stat is None:
+            return "-"
+        d = stat["diff"]
+        return f"{d[0]:+.2f} [{d[1]:+.2f}, {d[2]:+.2f}]"
+
+    for suffix, title in [("", "all boundaries"), (", no funding", "no funding")]:
+        rows = [
+            r for r in h1_rows if r["class"].endswith(", no funding") == bool(suffix)
+        ]
+        out.append(f"**H1, last 10 s before the boundary ({title})**\n")
         out.append(
-            "| class | events | hours | trades ratio | Δ trades [95% CI] "
-            "| volume ratio | Δ volume [95% CI] | signed flow (BTC/s) |"
+            "| class | events | hours | trades ratio | Δ trades vs minute "
+            "| volume ratio | Δ volume vs minute | signed flow (BTC/s) |"
         )
         out.append("|---|---|---|---|---|---|---|---|")
-        for r in h1_rows:
-            if r["class"].endswith(", no funding") != bool(suffix):
+        for r in rows:
+            name = r["class"].removesuffix(suffix)
+            if name == "placebo :30":
                 continue
-            t, v = r["trades"], r["volume"]
+            t, v = r["trades"]["before"], r["volume"]["before"]
+            ref = name == "minute"
             out.append(
-                f"| {r['class'].removesuffix(suffix)} | {r['n']} | {r['hours']} "
-                f"| {t['ratio']:.2f} | {t['diff'][0]:+.2f} "
-                f"[{t['diff'][1]:+.2f}, {t['diff'][2]:+.2f}] | {v['ratio']:.2f} "
-                f"| {v['diff'][0]:+.2f} [{v['diff'][1]:+.2f}, {v['diff'][2]:+.2f}] "
-                f"| {r['signed_last10']:+.3f} |"
+                f"| {name} | {r['n']} | {r['hours']} | {t['ratio']:.2f} "
+                f"| {'reference' if ref else cell(t)} | {v['ratio']:.2f} "
+                f"| {'reference' if ref else cell(v)} | {r['signed_last10']:+.3f} |"
+            )
+        minute = next(r for r in rows if r["class"] == f"minute{suffix}")
+        out.append(
+            f"\nRough check, minute vs :30 placebo: Δ trades "
+            f"{cell(minute['trades']['check'])}, Δ volume "
+            f"{cell(minute['volume']['check'])}. The :30 window sits 20–30 s "
+            "after a minute burst, so this mixes the within-minute cycle in.\n"
+        )
+        out.append(f"**First 10 s after the boundary ({title})**\n")
+        out.append(
+            "| class | trades ratio | Δ trades vs minute | \\|r\\| ratio "
+            "| Δ \\|r\\| vs minute |"
+        )
+        out.append("|---|---|---|---|---|")
+        for r in rows:
+            name = r["class"].removesuffix(suffix)
+            if name == "placebo :30":
+                continue
+            t, a = r["trades"]["after"], r["abs_return"]["after"]
+            ref = name == "minute"
+            out.append(
+                f"| {name} | {t['ratio']:.2f} | {'reference' if ref else cell(t)} "
+                f"| {a['ratio']:.2f} | {'reference' if ref else cell(a)} |"
             )
         out.append("")
-    out.append("\n![Event study, trades](reports/figures/event_study.png)\n")
-    out.append("![Event study, volume](reports/figures/event_study_volume.png)\n")
+    for name in ["trades", "volume", "abs_return"]:
+        out.append(f"![Event study, {name}](reports/figures/event_study_{name}.png)\n")
     return "\n".join(out) + "\n"
 
 
@@ -292,21 +341,30 @@ def main() -> int:
     lags_ms, ccf = lead_lag(data_dir, grid)
     plots.lead_lag(lags_ms, ccf).savefig(FIGURE_DIR / "spot_perp_xcorr.png", dpi=110)
 
-    # 4. H1 event study.
+    # 4. Event study: activity on trade time T, |1 s return| on the grid.
     first_s = int(grid["t"][0]) // 1_000_000
-    act = activity(data_dir, first_s, len(grid["t"]))
+    series = activity(data_dir, first_s, len(grid["t"]))
+    series["abs_return"] = np.abs(r1)
     events = boundaries(grid)
-    curves, h1_rows = event_study(grid, act, events, rng)
+    curves, h1_rows = event_study(grid, series, events, rng)
     offsets = np.arange(-BEFORE_S, AFTER_S) + 0.5  # bin centres
     counts = {r["class"]: r["n"] for r in h1_rows}
-    shown = ["hourly", "hourly, no funding", "15 min", "5 min", "minute", "placebo :30"]
-    curves = {m: {g: c[g] for g in shown} for m, c in curves.items()}
-    plots.event_study(offsets, curves["Trades per second"], counts, "trades").savefig(
-        FIGURE_DIR / "event_study.png", dpi=110
-    )
-    plots.event_study(offsets, curves["Volume (BTC/s)"], counts, "volume").savefig(
-        FIGURE_DIR / "event_study_volume.png", dpi=110
-    )
+    panels = [
+        ("hourly", "minute"),
+        ("hourly, no funding", "minute, no funding"),
+        ("15 min", "minute"),
+        ("5 min", "minute"),
+        ("minute", "placebo :30"),
+    ]
+    clocks = {
+        "trades": "exchange trade time T",
+        "volume": "exchange trade time T",
+        "abs_return": "ts_local grid, about 0.12 s after T",
+    }
+    for label, key in MEASURES.items():
+        plots.event_study(
+            offsets, curves[label], counts, label, panels, clocks[key]
+        ).savefig(FIGURE_DIR / f"event_study_{key}.png", dpi=110)
 
     period_text = (
         f"Kept grid points from {us_label(int(grid['t'][0]))} to "

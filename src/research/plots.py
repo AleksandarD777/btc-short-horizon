@@ -123,36 +123,28 @@ def event_study(
     curves: dict[str, tuple[np.ndarray, np.ndarray, np.ndarray]],
     counts: dict[str, int],
     measure: str,
-    placebo: str = "placebo :30",
+    panels: list[tuple[str, str]],
+    clock: str,
 ) -> Figure:
-    """Plot activity around boundaries: one panel per class, placebo in grey."""
-    classes = [c for c in curves if c != placebo]
-    fig = Figure(figsize=(11, 2.2 * len(classes) + 0.8), layout="constrained")
-    axes = fig.subplots(len(classes), 1, sharex=True)
-    p_mid, p_lo, p_hi = curves[placebo]
-    for ax, cls in zip(np.atleast_1d(axes), classes, strict=True):
-        ax.fill_between(offsets_s, p_lo, p_hi, color="grey", alpha=0.3)
-        ax.plot(
-            offsets_s,
-            p_mid,
-            color="grey",
-            lw=0.8,
-            label=f"{placebo} (n={counts[placebo]})",
-        )
-        mid, lo, hi = curves[cls]
-        ax.fill_between(offsets_s, lo, hi, color="C0", alpha=0.25)
-        ax.plot(offsets_s, mid, color="C0", lw=1, label=f"{cls} (n={counts[cls]})")
+    """Plot activity around boundaries: one panel per (class, reference) pair."""
+    fig = Figure(figsize=(11, 2.2 * len(panels) + 0.8), layout="constrained")
+    axes = np.atleast_1d(fig.subplots(len(panels), 1, sharex=True))
+    for ax, (cls, ref) in zip(axes, panels, strict=True):
+        for name, color in [(ref, "grey"), (cls, "C0")]:
+            mid, lo, hi = curves[name]
+            ax.fill_between(offsets_s, lo, hi, color=color, alpha=0.25)
+            ax.plot(
+                offsets_s, mid, color=color, lw=0.9, label=f"{name} (n={counts[name]})"
+            )
         ax.axvline(0, color="black", lw=0.6)
         ax.axvspan(-10, 0, color="red", alpha=0.08)
         ax.axhline(1, color="black", lw=0.4, ls=":")
         ax.set_ylabel("Ratio to\n−180…−60 s mean")
         ax.legend(fontsize="small", loc="upper left")
         ax.grid(True, alpha=0.3)
-    np.atleast_1d(axes)[-1].set_xlabel(
-        "Seconds from boundary, exchange trade time T (s); 1 s bins"
-    )
+    axes[-1].set_xlabel(f"Seconds from boundary (s), 1 s bins; clock: {clock}")
     fig.suptitle(
-        f"Spot {measure} around boundaries, 95% bootstrap bands "
-        "(red: last 10 s; grey: placebo at :30)"
+        f"Spot {measure} around boundaries vs reference (grey), 95% bands "
+        "resampling whole hours (red: last 10 s)"
     )
     return fig
