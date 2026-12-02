@@ -98,51 +98,70 @@ def event_windows(
     return series[(events_s - first_s)[:, None] + offsets]
 
 
-def baseline_ratio_curve(windows: np.ndarray, baseline: slice) -> np.ndarray:
-    """Return the mean activity per bin divided by the mean baseline activity.
+def window_has_funding(events_s: np.ndarray, before_s: int, after_s: int):
+    """Return True where [event - before, event + after) contains a funding time."""
+    first_funding = -(-(events_s - before_s) // FUNDING_PERIOD_S) * FUNDING_PERIOD_S
+    return first_funding < events_s + after_s
 
-    A ratio of means, not a mean of ratios, so a quiet baseline in one event
-    cannot blow up the curve. Normalising by each class's own baseline
-    removes time-of-day level differences between classes.
+
+def hour_sums(windows: np.ndarray, events_s: np.ndarray, hours: np.ndarray):
+    """Sum event windows per UTC hour: one row per entry of the sorted hours."""
+    out = np.zeros((len(hours), windows.shape[1]))
+    np.add.at(out, np.searchsorted(hours, events_s // 3600), windows)
+    return out
+
+
+def ratio_curve(sums: np.ndarray, baseline: slice) -> np.ndarray:
+    """Return mean activity per bin over mean baseline activity, from hour sums.
+
+    A ratio of means, not a mean of ratios, so one quiet baseline cannot blow
+    it up; the event count cancels, so summed windows are enough. Each class
+    is divided by its own baseline, which removes time-of-day level.
     """
-    return windows.mean(axis=0) / windows[:, baseline].mean()
+    total = sums.sum(axis=0)
+    return total / total[baseline].mean()
 
 
-def bootstrap_curve(
-    windows: np.ndarray, baseline: slice, n_boot: int, rng: np.random.Generator
-) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-    """Return the ratio curve and its 2.5% / 97.5% bands over resampled events."""
-    curves = np.empty((n_boot, windows.shape[1]))
-    for i in range(n_boot):
-        pick = rng.integers(0, len(windows), len(windows))
-        curves[i] = baseline_ratio_curve(windows[pick], baseline)
-    lo, hi = np.percentile(curves, [2.5, 97.5], axis=0)
-    return baseline_ratio_curve(windows, baseline), lo, hi
+def window_ratio(sums: np.ndarray, target: slice, baseline: slice) -> float:
+    """Return mean activity in the target bins over the baseline, from hour sums."""
+    return float(ratio_curve(sums, baseline)[target].mean())
 
 
-def window_ratio(windows: np.ndarray, target: slice, baseline: slice) -> float:
-    """Return mean activity in the target bins over mean baseline activity."""
-    return float(windows[:, target].mean() / windows[:, baseline].mean())
-
-
-def bootstrap_ratio_vs_placebo(
-    windows: np.ndarray,
-    placebo: np.ndarray,
+def bootstrap_hours(
+    sums: dict[str, np.ndarray],
+    placebo: str,
     target: slice,
     baseline: slice,
     n_boot: int,
     rng: np.random.Generator,
-) -> tuple[float, float, float, float]:
-    """Return (ratio, ratio - placebo ratio, 2.5%, 97.5% of that difference).
+) -> dict[str, dict]:
+    """Bootstrap every class by resampling whole UTC hours.
 
-    Both groups are resampled independently, event by event.
+    Neighbouring minute windows overlap, so events are not independent;
+    hours are (nearly) independent blocks. Every class and the placebo use
+    the same drawn hours in a replicate, so the difference is paired.
+    Returns per class: curve (mid, lo, hi), ratio, and diff vs the placebo
+    (value, lo, hi).
     """
-    diffs = np.empty(n_boot)
-    for i in range(n_boot):
-        a = windows[rng.integers(0, len(windows), len(windows))]
-        p = placebo[rng.integers(0, len(placebo), len(placebo))]
-        diffs[i] = window_ratio(a, target, baseline) - window_ratio(p, target, baseline)
-    ratio = window_ratio(windows, target, baseline)
-    diff = ratio - window_ratio(placebo, target, baseline)
-    lo, hi = np.percentile(diffs, [2.5, 97.5])
-    return ratio, diff, float(lo), float(hi)
+    n_hours = len(next(iter(sums.values())))
+    curves = {c: [] for c in sums}
+    diffs = {c: [] for c in sums}
+    for _ in range(n_boot):
+        weight = np.bincount(rng.integers(0, n_hours, n_hours), minlength=n_hours)
+        drawn = {c: weight[:, None] * s for c, s in sums.items()}
+        ref = window_ratio(drawn[placebo], target, baseline)
+        for c, s in drawn.items():
+            curves[c].append(ratio_curve(s, baseline))
+            diffs[c].append(window_ratio(s, target, baseline) - ref)
+    ref = window_ratio(sums[placebo], target, baseline)
+    out = {}
+    for c, s in sums.items():
+        lo, hi = np.nanpercentile(np.array(curves[c]), [2.5, 97.5], axis=0)
+        d_lo, d_hi = np.nanpercentile(diffs[c], [2.5, 97.5])
+        ratio = window_ratio(s, target, baseline)
+        out[c] = {
+            "curve": (ratio_curve(s, baseline), lo, hi),
+            "ratio": ratio,
+            "diff": (ratio - ref, float(d_lo), float(d_hi)),
+        }
+    return out

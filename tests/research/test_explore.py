@@ -2,12 +2,15 @@ import numpy as np
 import pytest
 
 from research.explore import (
+    bootstrap_hours,
     boundary_class,
     cross_corr,
     distribution_stats,
     event_windows,
+    hour_sums,
     is_funding,
     per_second,
+    window_has_funding,
     window_ratio,
 )
 
@@ -56,3 +59,30 @@ def test_zero_share_and_kurtosis():
     assert stats["zero_share"] == pytest.approx(0.2, abs=1e-3)
     normal = distribution_stats(rng.standard_normal(200_000))
     assert abs(normal["excess_kurtosis"]) < 0.1
+
+
+def test_funding_window_covers_minutes_just_after_funding():
+    events = np.array([HOUR_S, HOUR_S + 180, HOUR_S + 181, HOUR_S - 60, HOUR_S - 59])
+    assert window_has_funding(events, 180, 60).tolist() == [
+        True,  # the funding boundary itself
+        True,  # funding exactly 180 s back: the window's first second
+        False,  # 181 s back: just outside [e - 180, e + 60)
+        False,  # funding at e + 60 is outside the half-open window
+        True,  # funding at e + 59 is inside
+    ]
+
+
+def test_hour_sums_group_events_by_utc_hour():
+    events = np.array([HOUR_S + 10, HOUR_S + 20, HOUR_S + 3600])
+    windows = np.array([[1.0, 2.0], [3.0, 4.0], [5.0, 6.0]])
+    hours = np.array([HOUR_S // 3600, HOUR_S // 3600 + 1])
+    assert hour_sums(windows, events, hours).tolist() == [[4.0, 6.0], [5.0, 6.0]]
+
+
+def test_paired_bootstrap_of_the_placebo_against_itself_is_exactly_zero():
+    rng = np.random.default_rng(2)
+    sums = rng.uniform(1, 2, size=(30, 20))
+    out = bootstrap_hours(
+        {"a": sums, "placebo": sums}, "placebo", slice(15, 20), slice(0, 10), 200, rng
+    )
+    assert out["a"]["diff"] == (0.0, 0.0, 0.0)
