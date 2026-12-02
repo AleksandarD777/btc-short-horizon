@@ -7,3 +7,4 @@ One line each: what the assistant got wrong, and how it was caught.
 - 2 Dec: Told the user there were "about 44 h" of data at 16:04 UTC on 2 Dec; it was ~20 h (capture started 1 Dec 20:00 UTC). Caught when the quality report printed 20.8 h elapsed.
 - 2 Dec: First version of the book_valid check reported 99.999% coverage, above the 99.49% uptime: it counted the freeze and the time between connections as "valid". Caught by comparing the two numbers; fixed before reporting.
 - 2 Dec, step 5: my first "break each test once" round was invalid: restoring a file to the same size in the same second left Python's stale bytecode in place, so one break showed up as a different test failing, and the ratio test passed a break because its baseline was all ones. Reran with bytecode off and a stronger test.
+- 2 Dec: Wrote two wrong expected values in the funding-window test (both edges of a half-open window); the code was right. Caught when the new test failed before any break.
