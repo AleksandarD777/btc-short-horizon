@@ -94,3 +94,13 @@ Also: `ts_local − ts_exchange` is ~110–170 ms. The clock is NTP-synced to un
 ## 1 Dec: Which exchange time is ts_exchange?
  
 Binance sends two times on aggTrade: `E` (event time, when Binance pushed the message) and `T` (trade time, when the match happened). `ts_exchange` is `E` on every table, so it always means the same thing; `T` is kept as `ts_trade`. From the first ~40k trades: spot E−T is 0 ms at the median (12 ms p99); perp E−T reaches 151 ms at p99, because the perp aggTrade stream is batched every 100 ms. So for "when did the trade happen" use `ts_trade`; for features, neither: only `ts_local`.
+
+---
+
+## 2 Dec: The daily 24h seam
+
+Binance closes every connection after 24 h. Each close loses ~1–2 s of every stream on that connection; Binance doesn't replay, so nothing is duplicated.
+
+- **Reconnect at once** when the server closes a connection that was up ≥ 60 s. The 1 s backoff only made the seam longer. Rejected: opening a second, overlapping connection before 24 h. It saves ~1 s a day but needs two live connections per stream and de-duplication, hard to test this week.
+- **Restart at ~HH:02:30 UTC** when deploying. The 24 h seams then fall mid-way between 5-min boundaries, 90 s from the nearest 60 s TWAP window, instead of on top of one. The first run had them at 20:00:41, inside the window after an hourly boundary. This holds until an unplanned reconnect moves a connection's 24 h clock; the next deploy re-aligns it.
+- **Trades backfilled from Binance REST are for the data-quality report only** (how many trades a seam lost), never for features: they have no `ts_local`, so I couldn't have seen them in time.
