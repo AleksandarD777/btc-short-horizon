@@ -120,3 +120,5 @@ A restart stops recording at once, then the websockets library waited up to 10 s
 The VPS is shared. Another user's job ran out of memory (10.7 GB of 12 GB, no swap) and the machine froze from 15:09:19 to 15:15:26 UTC; the collector lost 6 min (see `notes/incidents.md`). Because we share 12 GB, my research jobs now run capped at 6 GB and read data per hour/day; the VPS gets 2 GB swap and earlyoom; the collector gets `OOMScoreAdjust=-500`.
 
 **Restart at 15:02:30 UTC on 3 Dec counts as needed.** It applies `OOMScoreAdjust` and the 1 s `close_timeout`, and moves the 24 h disconnects of spot and perp-public away from 15:15:26, which the freeze had put inside the 60 s window after a 5-min boundary.
+
+**Update, same day:** the other user will rarely use the VPS, so the freeze is treated as a one-off. No earlyoom and no `OOMScoreAdjust` (a user service can't lower its score without a root step; I dropped the line rather than leave a silent no-op). The 6 GB cap and chunking for my research jobs stay. Tomorrow's restart is still needed for `close_timeout` and the 24 h seam timing.

@@ -23,5 +23,6 @@ froze for 6 minutes.
   stayed up. Depth update-ID chains: 0 breaks within any connection.
 - **Detected by:** loop-lag event (max 365 s) and per-stream message gaps.
   The kernel log shows the OOM kill.
-- **Fixes:** my research jobs capped at 6 GB and chunked (CLAUDE.md); 2 GB swap and
-  earlyoom; collector `OOMScoreAdjust=-500` (README, "Memory protection").
+- **Follow-up:** treated as a one-off (the other user no longer uses the VPS much).
+  My research jobs still run capped at 6 GB and chunked (CLAUDE.md). No
+  earlyoom or OOM-score change; the VPS now has 16 GB swap, set up outside this project.
