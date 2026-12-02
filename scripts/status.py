@@ -119,18 +119,29 @@ def count_chain_breaks(diffs: list[dict], venue: str) -> int:
 
 def depth_chain_on(data_dir: Path, venue: str, date: str) -> dict | None:
     """Return diff, connection and break counts for one venue's depth on a date."""
-    files = sorted(data_dir.glob(f"{venue}/depth/date={date}/*/*.parquet"))
-    if not files:
+    hours = sorted(data_dir.glob(f"{venue}/depth/date={date}/hour=*"))
+    if not hours:
         return None
     columns = ["run_id", "conn_id", "first_update_id", "final_update_id"]
     if venue == "binance_um":
         columns.append("prev_final_update_id")
-    diffs = pq.read_table(files, columns=columns).to_pylist()
-    return {
-        "diffs": len(diffs),
-        "connections": len({(d["run_id"], d["conn_id"]) for d in diffs}),
-        "breaks": count_chain_breaks(diffs, venue),
-    }
+    totals = {"diffs": 0, "connections": set(), "breaks": 0}
+    previous_last = []  # last diff of the previous hour, so hour edges are checked
+    # One hour at a time keeps memory flat as the day grows (CLAUDE.md: chunks).
+    for hour_dir in hours:
+        files = sorted(hour_dir.glob("*.parquet"))
+        if not files:
+            continue
+        diffs = pq.read_table(files, columns=columns, partitioning=None).to_pylist()
+        totals["diffs"] += len(diffs)
+        totals["connections"] |= {(d["run_id"], d["conn_id"]) for d in diffs}
+        totals["breaks"] += count_chain_breaks(previous_last + diffs, venue)
+        newest = max(
+            diffs, key=lambda d: (d["run_id"], d["conn_id"], d["final_update_id"])
+        )
+        previous_last = [newest]
+    totals["connections"] = len(totals["connections"])
+    return totals
 
 
 def stale_streams(ages: dict[str, float | None], max_age_s: float) -> list[str]:
