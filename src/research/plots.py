@@ -67,3 +67,92 @@ def loop_lag(minute_ts_us: list[int], max_ms: list[float], p99_ms: list[float]):
     ax.legend()
     ax.grid(True, which="both", alpha=0.3)
     return fig
+
+
+def target_histograms(targets_bp: dict[int, np.ndarray], clip_bp: float) -> Figure:
+    """Plot the distribution of each target, log count axis, tails clipped."""
+    fig = Figure(figsize=(10, 4), layout="constrained")
+    axes = fig.subplots(1, len(targets_bp), sharey=True)
+    for ax, (h, y) in zip(np.atleast_1d(axes), targets_bp.items(), strict=True):
+        y = np.clip(y[~np.isnan(y)], -clip_bp, clip_bp)
+        ax.hist(y, bins=np.linspace(-clip_bp, clip_bp, 161))
+        ax.set_yscale("log")
+        ax.set_xlabel(f"y{h}: {h} s mid log return (bp, clipped at ±{clip_bp:g})")
+        ax.set_title(f"y{h}")
+        ax.grid(True, alpha=0.3)
+    np.atleast_1d(axes)[0].set_ylabel("Grid points (count, log scale)")
+    fig.suptitle("Target distribution, kept grid points")
+    return fig
+
+
+def target_autocorr(acfs: dict[str, np.ndarray], horizons_s: list[int]) -> Figure:
+    """Plot autocorrelation by lag, with the pure label-overlap curve (h-k)/h."""
+    fig = Figure(figsize=(9, 4.5), layout="constrained")
+    ax = fig.subplots()
+    for label, acf in acfs.items():
+        lags = np.arange(1, len(acf) + 1)
+        ax.plot(lags, acf, marker=".", label=label)
+    lags = np.arange(1, len(next(iter(acfs.values()))) + 1)
+    for h in horizons_s:
+        overlap = np.clip((h - lags) / h, 0, None)
+        ax.plot(lags, overlap, ls="--", lw=0.8, color="grey")
+    ax.axhline(0, color="black", lw=0.6)
+    ax.set_xlabel("Lag (s)")
+    ax.set_ylabel("Autocorrelation (unitless)")
+    ax.set_title("Target autocorrelation (dashed: overlap alone, (h - lag) / h)")
+    ax.legend()
+    ax.grid(True, alpha=0.3)
+    return fig
+
+
+def lead_lag(lags_ms: np.ndarray, ccf: np.ndarray) -> Figure:
+    """Plot corr(perp return at t, spot return at t + lag) against the lag."""
+    fig = Figure(figsize=(9, 4.5), layout="constrained")
+    ax = fig.subplots()
+    ax.bar(lags_ms, ccf, width=(lags_ms[1] - lags_ms[0]) * 0.8)
+    ax.axvline(0, color="black", lw=0.6)
+    ax.set_xlabel("Lag k (ms); k > 0: spot moves k ms after perp")
+    ax.set_ylabel("Correlation of 100 ms mid returns (unitless)")
+    ax.set_title("Spot-perp lead-lag: corr(perp r(t), spot r(t + k))")
+    ax.grid(True, alpha=0.3)
+    return fig
+
+
+def event_study(
+    offsets_s: np.ndarray,
+    curves: dict[str, tuple[np.ndarray, np.ndarray, np.ndarray]],
+    counts: dict[str, int],
+    measure: str,
+    placebo: str = "placebo :30",
+) -> Figure:
+    """Plot activity around boundaries: one panel per class, placebo in grey."""
+    classes = [c for c in curves if c != placebo]
+    fig = Figure(figsize=(11, 2.2 * len(classes) + 0.8), layout="constrained")
+    axes = fig.subplots(len(classes), 1, sharex=True)
+    p_mid, p_lo, p_hi = curves[placebo]
+    for ax, cls in zip(np.atleast_1d(axes), classes, strict=True):
+        ax.fill_between(offsets_s, p_lo, p_hi, color="grey", alpha=0.3)
+        ax.plot(
+            offsets_s,
+            p_mid,
+            color="grey",
+            lw=0.8,
+            label=f"{placebo} (n={counts[placebo]})",
+        )
+        mid, lo, hi = curves[cls]
+        ax.fill_between(offsets_s, lo, hi, color="C0", alpha=0.25)
+        ax.plot(offsets_s, mid, color="C0", lw=1, label=f"{cls} (n={counts[cls]})")
+        ax.axvline(0, color="black", lw=0.6)
+        ax.axvspan(-10, 0, color="red", alpha=0.08)
+        ax.axhline(1, color="black", lw=0.4, ls=":")
+        ax.set_ylabel("Ratio to\n−180…−60 s mean")
+        ax.legend(fontsize="small", loc="upper left")
+        ax.grid(True, alpha=0.3)
+    np.atleast_1d(axes)[-1].set_xlabel(
+        "Seconds from boundary, exchange trade time T (s); 1 s bins"
+    )
+    fig.suptitle(
+        f"Spot {measure} around boundaries, 95% bootstrap bands "
+        "(red: last 10 s; grey: placebo at :30)"
+    )
+    return fig
