@@ -206,3 +206,15 @@ The holdout will be almost all weekend (Sat–Sun), while training is mostly wee
 **H2:** an estimate with a 95% CI per class, plus one pooled coefficient across all classes for power, each against the placebo. Minimum detectable effect (80% power, random-walk approximation, ~86 hourly boundaries before the holdout) for y5: about −0.21 hourly, −0.12 at 15 min, −0.08 at 5 min, −0.03 pooled; roughly 2.5× larger for y30. So Dai, Jia & Yu's −0.10 is only within reach pooled.
 
 **Confounds:** perp funding (00, 08, 16 UTC; 11 of the ~86 hourly boundaries) is the main one, flagged and reported with and without. Late delivery (> 1 s) is a flag on the grid, not a drop; the freeze gap now starts at 15:09:04.
+
+---
+
+## 2 Dec: What the first day of data says (exploration, before any model)
+
+**θ for directional accuracy:** 1 bp for y5 and 2.5 bp for y30 (about 0.6 std each; 35% and 47% of points qualify). Sensitivity 0.5–2 bp and 1–5 bp. 30% of y5 values are exactly 0 and the tails are heavy (excess kurtosis 17 and 8), so I report Spearman IC next to RMSE.
+
+**Purge and embargo:** purge 30 s (the label window), embargo 60 s. y30's autocorrelation is just label overlap up to 30 s and about 0.03 after that, out to 60 s. 60 s costs almost nothing with hour-long folds.
+
+**Spot–perp:** almost all co-movement is within the same 100 ms. Perp leads slightly (correlations 0.22 vs 0.20 at ±100 ms, about 0.1 s). On a 1 s grid that only helps through the most recent perp returns, so the baseline gets perp returns over the last 1 s and 5 s.
+
+**H1 (preliminary, 24 hourly boundaries):** no extra activity in the last 10 s before any boundary class, compared to the :30 placebo. Hourly is +0.06 with CI −0.29…+0.57; the others are slightly negative. There is a clear burst right after boundaries, bigger for bigger boundaries. So the contestedness rule does not trigger for now. I check again at freeze. Clock features target the size of moves after boundaries.
