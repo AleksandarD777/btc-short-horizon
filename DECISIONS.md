@@ -1,19 +1,20 @@
 # DECISIONS.md
- 
+
 My running log. Newest entries at the bottom.
- 
+
 ---
- 
+
 ## 1 Dec: Research question
- 
+
 **Does Polymarket settlement leave a footprint in Binance spot, and does it help forecast the 5s/30s mid move?**
- 
+
 **Why I think so:**
 - Polymarket has "BTC Up or Down" contracts that settle every 5 min, 15 min and hour.
 - If you hold a big position and the price is near the strike, you can push spot for a few seconds before settlement to flip the result. The pushed price should then revert.
 - This was documented: Dai, Jia & Yu (2026) and Teodor Tankov (X thread, Sept 2026).
 - On 7 Aug 2026 Polymarket switched the 5 and 15 min contracts to TWAP settlement. Tankov found the pushes dropped a lot but didn't disappear.
 - The hourly contracts still settle on the Binance 1h candle close, so if the effect survives anywhere, it should be there.
+
 **How I test it:**
 - Compare activity around three kinds of boundary:
   - 5 min boundaries (TWAP)
@@ -22,55 +23,60 @@ My running log. Newest entries at the bottom.
 - Compare before vs after the reform, using Binance historical trades before 7 Aug and my live data after.
 - For the forecast: a ridge baseline, then the same ridge plus settlement features (seconds to next boundary, inside the TWAP window or not, how close the price is to flipping the outcome).
 - Report metrics overall and split by regime (near settlement vs not).
+
 **What proves me wrong:** no extra activity at settlement boundaries vs the placebo, and no gain from the settlement features out of sample. That's still a result: it means the reform worked.
- 
+
 ---
- 
+
 ## 1 Dec: What I didn't pick
- 
+
 My first idea was leader/follower dynamics using only Binance. What instruments do I have?
- 
+
 - **Perp.** Most volume, most leverage. Almost surely the leader.
 - **Spot.** Probably follows the perp. That's my target, so perp features go in the baseline either way. But perp leads spot is already on the list of ideas, so it's not my question.
 - **Quarterly futures.** Low volume and priced off the perp. Surely a follower, so no point collecting them.
 - **Options.** Market makers price them off spot and perp, so they follow too. Pointless as a leader.
+
 Then I thought maybe options matter, just not as a leader. Dealers hedge their options in spot and perp. If they're long gamma they buy dips and sell rallies, which damps moves. If they're short gamma they chase the price, which amplifies them. So options could tell you the *regime*, not the direction. But I can't see dealer positions, gamma changes slowly (only a few regime switches in a week), and I'd need a new collector from day 2. Goes in "another week".
- 
+
 Looking outside Binance: other exchanges are on the list of ideas too, and on-chain data is far too slow for 5 seconds.
- 
+
 That's where I ended up on Polymarket settlement instead: a clear reason someone would move spot at a known time.
- 
+
 Two more things I left out:
 - **Live Polymarket feed.** Adds a fragile third data source. I estimate "how close to the strike" from Binance instead.
 - **Round-number price levels and hidden liquidity.** Both have a clear mechanism, but settlement gives me a natural experiment (before vs after the reform). Round numbers is my backup.
+
 ---
- 
+
 ## 1 Dec: Model and speed
- 
+
 - **Ridge.** About a week of data, heavily autocorrelated. A linear model with interaction terms answers my question directly ("does order flow mean something different near settlement?") and I can explain every coefficient. Anything fancier has to beat it to stay.
 - **Speed is not an issue.** A ridge forecast is a dot product of ~30 numbers. Features update with running sums. Well under my 0.5s budget per forecast.
+
 ---
- 
+
 ## 1 Dec: Late start on data collection
- 
+
 My collector isn't running yet on day 2. Two reasons:
 - I had an exam at noon today with a lockdown browser, so my laptop wasn't an option for collecting.
 - So I set up a VPS. It was my first time doing it and it took much longer than I expected.
+
 Now everything is set up. I'm a bit worried about being behind, but I should still get well over 72 hours before I freeze the data.
- 
+
 Next time I'd get a collector running somewhere on day 1, even just for a few hours, to see how the data comes in as soon as possible.
- 
+
 ---
- 
+
 ## 1 Dec: Checked the settlement rules
- 
+
 Sources disagreed on the TWAP length, so I looked it up.
- 
+
 - **5 min contracts:** it was 30s from 7 Aug, then changed to 60s on 14 Aug. The open and the close price are both averaged over 60s. So I care about the last 60s before a boundary and the first 60s after it.
 - **Hourly contracts:** still settle on the Binance 1h candle (close vs open). No averaging, so pushing the price should still work here.
-  
+
 ---
- 
+
 ## 1 Dec: Collector design
  
 - **Three connections, not two.** Since 23 Apr 2026 Binance routes perp streams by path: bookTicker and depth on `/public`, aggTrade/markPrice/forceOrder on `/market`. I tested the old `fstream.binance.com/stream` URL: it connects fine and delivers nothing, no error. So: spot, perp-public, perp-market.
@@ -78,9 +84,9 @@ Sources disagreed on the TWAP length, so I looked it up.
 - **Prices as float64, not strings.** Binance sends at most 8 decimals and well under 15 significant digits, which float64 round-trips exactly. Strings would make every later step parse again.
 - **`run_id` + `conn_id` on every row.** `conn_id` counts reconnects within a process; `run_id` (process start, µs) tells restarts apart. Together they mark every seam where depth must be resynced.
 - **forceOrder may be silent.** Binance only pushes it on a BTCUSDT liquidation (at most one per second). Its silence warning is 30 min, not 60 s. Checked the routing is right: `!forceOrder@arr` on `/market` gave 39 liquidations in 80 s market-wide, none on BTCUSDT.
- 
+
 ---
- 
+
 ## 1 Dec: What ts_local actually measures
  
 `ts_local` is stamped when the asyncio loop hands the message to my code, not when the kernel received it. If the loop is busy, messages wait in the socket and are stamped late. So the collector measures its own loop lag every minute (sleep 100 ms, record how late it wakes; max and p99 go to `events.jsonl`).
@@ -88,9 +94,9 @@ Sources disagreed on the TWAP length, so I looked it up.
 First run: flushes stalled the loop up to 228 ms, even though the Parquet write ran in a thread, because converting Python dicts to Arrow holds the GIL. Now the conversion runs on the loop in 2000-row slices and only compression/fsync/rename go to the thread. Max lag is now ~30–45 ms, p99 under 10 ms. Rejected: flushing every 10 s (also helps, but 6x more files).
  
 Also: `ts_local − ts_exchange` is ~110–170 ms. The clock is NTP-synced to under 1 ms, so that is the network path from my EU VPS to Binance. Any perp→spot timing I measure includes it.
- 
+
 ---
- 
+
 ## 1 Dec: Which exchange time is ts_exchange?
  
 Binance sends two times on aggTrade: `E` (event time, when Binance pushed the message) and `T` (trade time, when the match happened). `ts_exchange` is `E` on every table, so it always means the same thing; `T` is kept as `ts_trade`. From the first ~40k trades: spot E−T is 0 ms at the median (12 ms p99); perp E−T reaches 151 ms at p99, because the perp aggTrade stream is batched every 100 ms. So for "when did the trade happen" use `ts_trade`; for features, neither: only `ts_local`.
@@ -122,3 +128,69 @@ The VPS is shared. Another user's job ran out of memory (10.7 GB of 12 GB, no sw
 **Restart at 15:02:30 UTC on 3 Dec counts as needed.** It applies `OOMScoreAdjust` and the 1 s `close_timeout`, and moves the 24 h disconnects of spot and perp-public away from 15:15:26, which the freeze had put inside the 60 s window after a 5-min boundary.
 
 **Update, same day:** the other user will rarely use the VPS, so the freeze is treated as a one-off. No earlyoom and no `OOMScoreAdjust` (a user service can't lower its score without a root step; I dropped the line rather than leave a silent no-op). The 6 GB cap and chunking for my research jobs stay. Tomorrow's restart is still needed for `close_timeout` and the 24 h seam timing.
+
+---
+
+## 2 Dec: Refined the research question (before any modelling)
+
+While planning the event study I realised my placebo was wrong. Every 5 min boundary is also a 5 min candle close, and lots of bots trade on candle closes. Normal minute boundaries only close 1 min candles. So extra activity at :00 and :05 could be bots, with no Polymarket involved.
+
+Then I found that this is already documented. Kim & Hansen (2026, *The Quarter-Hour Effect*) show bursts in trades, volume and |returns| on Binance perps at 1, 5 and 15 min marks, strongest at the top of the hour, in 2021–2024, before Polymarket's short markets existed. The bursts are in the first ~10 seconds *after* the boundary, and they link them to algorithms (fewer round trade sizes during bursts). Hansen, Kim & Kimbrough (2021) also found that adding this periodicity improves volatility forecasts out of sample.
+
+So I widened the question:
+
+**Do round clock times (1, 5, 15, 60 min) bring extra activity in Binance spot, and does knowing where I am on that clock help forecast the 5s/30s mid move?**
+
+This covers candle-close bots, scheduled algorithms, funding and prediction-market settlements together. For the forecast I don't need to know *why* the effect exists. The features are the same either way.
+
+What's new compared to Kim & Hansen: they only look at perps, at longer horizons. I look at spot, on a 1s grid, with order-book features.
+
+**Polymarket is still in, as a sub-question.** Timing separates the two stories:
+- scheduled algorithms fire *after* the boundary
+- settlement pushing happens *before* it (last ~10s)
+
+So I measure the window before and the window after each boundary separately.
+
+I changed the question because of a confound I reasoned about, not because of results. I hadn't looked at any boundary data yet.
+
+---
+
+## 2 Dec: What I expect, and my one primary test
+
+What I expect: clock features will help predict the *size* of moves near boundaries (volatility bursts). Predicting the *direction* is much less likely. Kim & Hansen found some direction predictability, but at longer horizons and too small to trade.
+
+**Primary test (written before running it):** ridge + clock features vs ridge baseline, Diebold–Mariano test on squared errors for y5, on seconds within 60s of a 5, 15 or 60 min boundary, out of sample on the pre-holdout walk-forward folds.
+
+Everything else (y30, other regimes, IC, directional accuracy) I report as secondary.
+
+**Rule for the contestedness feature:** I only add it if the event study shows extra activity in the last ~10s *before* 5 min or hourly boundaries, beyond the placebo and beyond the burst after the boundary. If not, there's nothing for it to explain and it goes to "another week".
+
+---
+
+## 2 Dec: Scope for the remaining time
+
+I've already spent a good part of my budget on the VPS and collector, so I'm cutting.
+
+**In:**
+- data-quality report
+- 1s grid, targets, gap mask, information-boundary tests
+- four exploration plots: target distribution and zeros, target autocorrelation, perp–spot cross-correlation, boundary event study
+- ridge baseline with purged walk-forward, zero and naive benchmarks
+- clock features in the ridge, results split by regime, block-bootstrap confidence intervals on the headline numbers, one Diebold–Mariano test
+- break-even cost curve, because the signal is more relevant to someone making markets than taking
+
+**Out, for "another week":**
+1. Historical archive comparison across the Polymarket launch (12 Feb) and the TWAP reform (7/14 Aug). The most interesting thing I'm cutting.
+2. Contestedness score (unless the rule above triggers).
+3. Round trade-size share as a live feature.
+4. Feature-delay curve.
+5. Volatility by hour, |r| autocorrelation, rolling vs expanding training window.
+6. Logistic / HAR models, options gamma.
+
+---
+
+## 2 Dec: Holdout cutoff
+
+I stop collecting on Sun 6 Dec at 08:00 UTC. Continuous capture started on 1 Dec at 20:00:42 UTC, so that's about 108 hours. The last 20% starts at **5 Dec 10:24 UTC**. Fixed in `config/` and committed before any exploration.
+
+The holdout will be almost all weekend (Sat–Sun), while training is mostly weekdays. Weekend crypto is quieter, so I expect the holdout numbers to differ from validation. I'll treat it as a test of how the model holds up under that shift.
