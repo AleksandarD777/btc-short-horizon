@@ -148,3 +148,33 @@ def event_study(
         "resampling whole hours (red: last 10 s)"
     )
     return fig
+
+
+def baseline_folds(per_fold: dict[int, list[dict]], models: list[str]) -> Figure:
+    """Plot R²_zero and IC per walk-forward fold, per model and horizon."""
+    fig = Figure(figsize=(11, 3.2 * len(per_fold) + 0.6), layout="constrained")
+    axes = np.atleast_2d(fig.subplots(len(per_fold), 2))
+    width = 0.8 / len(models)
+    for row, (h, results) in zip(axes, per_fold.items(), strict=True):
+        for ax, key, label in [
+            (row[0], "r2_zero", "R²_zero (unitless; < 0: worse than zero)"),
+            (row[1], "ic", "IC, Pearson (unitless)"),
+        ]:
+            for k, model in enumerate(models):
+                values = [r for r in results if r["model"] == model]
+                folds = np.array([r["fold"] for r in values])
+                ax.bar(
+                    folds + (k - (len(models) - 1) / 2) * width,
+                    [r[key] for r in values],
+                    width,
+                    label=model,
+                )
+            ax.axhline(0, color="black", lw=0.6)
+            ax.set_xticks(sorted({r["fold"] for r in results}))
+            ax.set_xlabel("Walk-forward test fold (index)")
+            ax.set_ylabel(label)
+            ax.set_title(f"y{h}: {key.replace('_', ' ')}")
+            ax.grid(True, axis="y", alpha=0.3)
+    axes[0, 0].legend(fontsize="small")
+    fig.suptitle("Baseline out of sample, per fold")
+    return fig

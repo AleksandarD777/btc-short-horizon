@@ -12,6 +12,29 @@ min_feature_window_s = 60
 # late flag; those points are kept, so analyses can be rerun without them.
 late_ms = 1000
 
-# One line per feature: its longest lookback in seconds. Feature code reads its
-# lookback from here, so adding e.g. realised_vol_5m = 300 widens the mask.
+# Lookbacks longer than the floor go here (e.g. realised_vol_5m = 300), which
+# widens the mask. Every feature's lookback is also declared in code
+# (research.features.FEATURE_LOOKBACK_S); build_features.py refuses to run if
+# one exceeds the mask window, so a long feature cannot be added silently.
 [feature_lookback_s]
+
+# Directional accuracy is measured on |y| > theta (bp), with a sensitivity range.
+[theta_bp]
+5 = 1.0
+30 = 2.5
+
+[theta_range_bp]
+5 = [0.5, 1.0, 1.5, 2.0]
+30 = [1.0, 2.0, 2.5, 3.0, 5.0]
+
+# Walk-forward on pre-holdout data. Gap between the last training t and the
+# first test t = purge (longest label window) + embargo.
+[validation]
+min_train_h = 12
+test_fold_h = 6
+min_test_h = 2
+purge_s = 30
+embargo_s = 60
+winsor_quantiles = [0.001, 0.999]
+alphas = [0.1, 1.0, 10.0, 100.0, 1000.0, 10000.0, 100000.0, 1000000.0]
+alpha_val_share = 0.2

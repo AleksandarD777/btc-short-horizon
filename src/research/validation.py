@@ -1,0 +1,60 @@
+"""Walk-forward folds on pre-holdout data, with purge and embargo.
+
+Expanding window: each test fold is a fixed block of time, and the model is
+trained on everything before it, minus a gap. The gap is the purge (the
+longest label window: a training label must end before the test fold
+starts) plus the embargo (extra margin, since targets stay slightly
+autocorrelated past the label window).
+"""
+
+from dataclasses import dataclass
+
+import numpy as np
+
+US_PER_S = 1_000_000
+
+
+@dataclass(frozen=True)
+class Fold:
+    """One walk-forward fold; train rows have t < train_end_us."""
+
+    index: int
+    train_end_us: int
+    test_start_us: int
+    test_end_us: int
+
+
+def walk_forward_folds(
+    start_us: int,
+    end_us: int,
+    min_train_s: int,
+    test_s: int,
+    min_test_s: int,
+    gap_s: int,
+) -> list[Fold]:
+    """Return consecutive test folds after an initial training stretch.
+
+    A final fold shorter than min_test_s is dropped rather than reported.
+    """
+    folds = []
+    test_start = start_us + min_train_s * US_PER_S
+    while end_us - test_start >= min_test_s * US_PER_S:
+        test_end = min(test_start + test_s * US_PER_S, end_us)
+        folds.append(
+            Fold(len(folds), test_start - gap_s * US_PER_S, test_start, test_end)
+        )
+        test_start = test_end
+    return folds
+
+
+def split(t_us: np.ndarray, fold: Fold) -> tuple[np.ndarray, np.ndarray]:
+    """Return boolean (train, test) masks for one fold."""
+    train = t_us < fold.train_end_us
+    test = (t_us >= fold.test_start_us) & (t_us < fold.test_end_us)
+    return train, test
+
+
+def refuse_holdout(t_us: np.ndarray, cutoff_us: int) -> None:
+    """Raise if any row is at or after the holdout cutoff."""
+    if len(t_us) and t_us.max() >= cutoff_us:
+        raise ValueError("holdout rows in the modelling data")
