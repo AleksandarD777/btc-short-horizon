@@ -104,3 +104,9 @@ Binance closes every connection after 24 h. Each close loses ~1–2 s of every s
 - **Reconnect at once** when the server closes a connection that was up ≥ 60 s. The 1 s backoff only made the seam longer. Rejected: opening a second, overlapping connection before 24 h. It saves ~1 s a day but needs two live connections per stream and de-duplication, hard to test this week.
 - **Restart at ~HH:02:30 UTC** when deploying. The 24 h seams then fall mid-way between 5-min boundaries, 90 s from the nearest 60 s TWAP window, instead of on top of one. The first run had them at 20:00:41, inside the window after an hourly boundary. This holds until an unplanned reconnect moves a connection's 24 h clock; the next deploy re-aligns it.
 - **Trades backfilled from Binance REST are for the data-quality report only** (how many trades a seam lost), never for features: they have no `ts_local`, so I couldn't have seen them in time.
+
+---
+
+## 2 Dec: Shorter restart gap
+
+A restart stops recording at once, then the websockets library waited up to 10 s (its default `close_timeout`) for Binance to confirm each close. Both restarts so far left a 10–12 s gap. Now `close_timeout = 1 s`, so a restart costs ~2–3 s. It goes live with the next restart that is needed anyway, not on its own.

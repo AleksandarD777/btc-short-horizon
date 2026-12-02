@@ -24,6 +24,9 @@ STABLE_CONNECTION_S = 60.0
 # Binance's own pings are answered automatically by the websockets library.
 CLIENT_PING_INTERVAL_S = 20.0
 CLIENT_PING_TIMEOUT_S = 20.0
+# On shutdown, wait at most this long for Binance to confirm the close. The
+# library default (10 s) made every restart a 10 s gap in the data.
+CLOSE_TIMEOUT_S = 1.0
 # Reasons receive_messages returns when the server ended the connection on
 # purpose: Binance's 24 h limit (a clean close) or a spot serverShutdown.
 PLANNED_CLOSE_REASONS = ("closed by server", "serverShutdown")
@@ -59,6 +62,7 @@ async def run_connection(conn: ConnectionConfig, state: CollectorState) -> None:
                 url,
                 ping_interval=CLIENT_PING_INTERVAL_S,
                 ping_timeout=CLIENT_PING_TIMEOUT_S,
+                close_timeout=CLOSE_TIMEOUT_S,
             ) as ws:
                 connected_at = time.monotonic()
                 state.events.write(
