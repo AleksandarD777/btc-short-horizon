@@ -110,3 +110,5 @@ Binance closes every connection after 24 h. Each close loses ~1–2 s of every s
 ## 2 Dec: Shorter restart gap
 
 A restart stops recording at once, then the websockets library waited up to 10 s (its default `close_timeout`) for Binance to confirm each close. Both restarts so far left a 10–12 s gap. Now `close_timeout = 1 s`, so a restart costs ~2–3 s. It goes live with the next restart that is needed anyway, not on its own.
+
+**Known gaps go in `config/known_gaps.toml`**, not in `events.jsonl`. The event log stays a pure machine record; the hand-kept list holds each gap's exact edges (from the data) and its reason. Restarts are also visible as a `run_id` change, so the list is a cross-check, not the only source.

@@ -1,0 +1,24 @@
+# Data gaps known from outside the collector's own event log, kept by hand.
+# Read by the data-quality report and the grid's gap mask, together with the
+# disconnects in events.jsonl. Never edit events.jsonl: it is the collector's
+# machine record.
+#
+# start_us / end_us: ts_local (int64 µs UTC) of the last message before the gap
+# and the first message after it, over spot+perp bookTicker and depth. Any grid
+# point whose feature or label window overlaps [start_us, end_us] is dropped.
+
+[[gaps]]
+start_us = 1796155231079543  # 2026-12-01 20:00:31.079 UTC
+end_us = 1796155241842313    # 2026-12-01 20:00:41.842 UTC (10.8 s)
+streams = "all"
+reason = "planned restart (restart test); 10 s close_timeout on shutdown"
+run_id_before = 1796155043454414
+run_id_after = 1796155240829954
+
+[[gaps]]
+start_us = 1796220150117684  # 2026-12-02 14:02:30.118 UTC
+end_us = 1796220162240407    # 2026-12-02 14:02:42.240 UTC (12.1 s)
+streams = "all"
+reason = "planned restart (deploy at HH:02:30); 10 s close_timeout on shutdown"
+run_id_before = 1796155240829954
+run_id_after = 1796220161240422
