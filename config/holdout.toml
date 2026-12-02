@@ -1,0 +1,9 @@
+# Fixed once, before any exploration (DECISIONS, "2 Dec: Holdout cutoff").
+# Research loaders refuse rows with ts_local >= holdout_cutoff unless run with
+# --holdout, which is used ONCE, for the final evaluation.
+
+collection_start = 2026-12-01T20:00:41.842Z  # first row of continuous capture
+collection_stop = 2026-12-06T08:00:00Z       # collector stops here
+# Last 20% by time: start + 0.8 * (stop - start) = 2026-12-05T10:24:08.368Z,
+# rounded down to the second, so the holdout is 0.37 s larger than 20%.
+holdout_cutoff = 2026-12-05T10:24:08Z

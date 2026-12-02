@@ -8,6 +8,7 @@ Read-only: it only reads finished Parquet part files (the collector's
 in-progress files are hidden .tmp names). Writes one CSV per stream, plus
 timeline.csv and summary.csv, to sample_inspect/ in the repo (git-ignored).
 The window is [start, end) on the local receive clock (ts_local), in UTC.
+Rows at or after the holdout cutoff are left out unless --holdout is given.
 """
 
 import argparse
@@ -18,7 +19,7 @@ import sys
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
-import pyarrow.parquet as pq
+from research.data import add_holdout_arg, load_period, read_window
 
 DEFAULT_START = "10:58:00"
 DEFAULT_END = "11:03:00"
@@ -76,37 +77,6 @@ def parse_window(date: str, start: str, end: str) -> tuple[int, int]:
     return (start_dt - EPOCH) // timedelta(microseconds=1), (
         end_dt - EPOCH
     ) // timedelta(microseconds=1)
-
-
-def hour_dirs(stream_dir: Path, start_us: int, end_us: int) -> list[Path]:
-    """Return the existing date/hour partition dirs that overlap the window."""
-    dirs = []
-    hour = (EPOCH + timedelta(microseconds=start_us)).replace(
-        minute=0, second=0, microsecond=0
-    )
-    last = EPOCH + timedelta(microseconds=end_us - 1)
-    while hour <= last:
-        path = stream_dir / f"date={hour:%Y-%m-%d}" / f"hour={hour:%H}"
-        if path.is_dir():
-            dirs.append(path)
-        hour += timedelta(hours=1)
-    return dirs
-
-
-def read_window(stream_dir: Path, start_us: int, end_us: int) -> list[dict]:
-    """Return one stream's rows with start <= ts_local < end, sorted by ts_local."""
-    files = []
-    for directory in hour_dirs(stream_dir, start_us, end_us):
-        files += sorted(directory.glob("*.parquet"))  # skips hidden .tmp files
-    if not files:
-        return []
-    table = pq.read_table(
-        files,
-        # Partition folders (date=, hour=) are not data columns.
-        partitioning=None,
-        filters=[("ts_local", ">=", start_us), ("ts_local", "<", end_us)],
-    )
-    return table.sort_by("ts_local").to_pylist()
 
 
 def with_readable_times(row: dict) -> dict:
@@ -242,18 +212,24 @@ def main() -> int:
     parser.add_argument("--start", default=DEFAULT_START, help="HH:MM:SS UTC")
     parser.add_argument("--end", default=DEFAULT_END, help="HH:MM:SS UTC, exclusive")
     parser.add_argument("--out", type=Path, default=DEFAULT_OUT_DIR)
+    add_holdout_arg(parser)
     args = parser.parse_args()
 
     data_dir = Path(os.environ["DATA_DIR"]).expanduser()
     start_us, end_us = parse_window(args.date, args.start, args.end)
     window_s = (end_us - start_us) / 1e6
     args.out.mkdir(parents=True, exist_ok=True)
+    period = load_period()
+    if end_us > period.cutoff_us and not args.holdout:
+        print("Note: window reaches the holdout cutoff; rows after it are left out.")
 
     streams = {}
     summaries = []
     for stream_dir in sorted(data_dir.glob("binance_*/*")):
         venue, table = stream_dir.parent.name, stream_dir.name
-        rows = read_window(stream_dir, start_us, end_us)
+        rows = read_window(
+            data_dir, venue, table, start_us, end_us, holdout=args.holdout
+        ).to_pylist()
         streams[(venue, table)] = rows
         if table in LIST_TABLES:
             out_rows = explode_levels(rows, DEPTH_MAX_ROWS)
