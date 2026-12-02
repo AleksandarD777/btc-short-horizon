@@ -59,7 +59,9 @@ systemctl --user link ~/deploy/btc-short-horizon/deploy/raven-collector.service
 systemctl --user enable --now raven-collector
 ```
 
-Deploy a new version (after pushing to `main`):
+Deploy a new version (after pushing to `main`). Restart at about HH:02:30 UTC,
+so Binance's daily 24 h disconnects land away from settlement boundaries
+(see DECISIONS, "The daily 24h seam"):
 
 ```bash
 git -C ~/deploy/btc-short-horizon pull --ff-only
