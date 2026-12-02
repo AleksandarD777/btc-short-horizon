@@ -22,3 +22,16 @@ streams = "all"
 reason = "planned restart (deploy at HH:02:30); 10 s close_timeout on shutdown"
 run_id_before = 1796155240829954
 run_id_after = 1796220161240422
+
+[[gaps]]
+start_us = 1796224159105000  # 2026-12-02 15:09:19.105 UTC
+end_us = 1796224526333366    # 2026-12-02 15:15:26.333 UTC (367 s)
+streams = "all"
+reason = """VPS out of memory: another account's Python process reached 10.7 GB
+of 12 GB (no swap) and froze the machine until the kernel OOM-killed it at
+15:15:22. Messages queued during the freeze were read in a burst from
+15:15:22.6 to 15:15:24.5 with ts_local up to 365 s late; those rows are inside
+this window and must not be used. spot and um_public then dropped and
+reconnected (conn_id 2); um_market stayed up."""
+run_id_before = 1796220161240422
+run_id_after = 1796220161240422
