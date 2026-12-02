@@ -80,6 +80,42 @@ tail -f ~/data/raven/events.jsonl
 DATA_DIR=~/data/raven uv run python scripts/status.py   # file ages, disk, GB today, reconnects
 ```
 
+### Memory protection (one-time setup, root)
+
+The VPS has 12 GB and is shared with research jobs; on 2 Dec a 10.7 GB job
+froze it for 6 min. Research jobs run capped
+(`systemd-run --user --scope -p MemoryMax=6G ...`); on top of that:
+
+```bash
+# 2 GB swap (XFS + SELinux needs the swapfile_t label), used only under pressure
+sudo dd if=/dev/zero of=/swapfile bs=1M count=2048 status=progress
+sudo chmod 600 /swapfile
+sudo dnf install -y policycoreutils-python-utils
+sudo semanage fcontext -a -t swapfile_t /swapfile
+sudo restorecon -v /swapfile
+sudo mkswap /swapfile
+sudo swapon /swapfile
+echo '/swapfile none swap defaults 0 0' | sudo tee -a /etc/fstab
+echo 'vm.swappiness = 10' | sudo tee /etc/sysctl.d/90-swappiness.conf
+sudo sysctl -p /etc/sysctl.d/90-swappiness.conf
+
+# earlyoom: kill the biggest process in seconds instead of a minutes-long stall
+sudo dnf install -y epel-release
+sudo dnf install -y earlyoom
+echo 'EARLYOOM_ARGS="-r 3600 -m 10 -s 50"' | sudo tee /etc/default/earlyoom
+sudo systemctl enable --now earlyoom
+
+# Let the user manager give the collector OOMScoreAdjust=-500 (see the unit).
+# The drop-in covers reboots; the echo applies it to the running manager.
+sudo mkdir -p /etc/systemd/system/user@1000.service.d
+printf '[Service]\nOOMScoreAdjust=-500\n' | sudo tee /etc/systemd/system/user@1000.service.d/oom.conf
+sudo systemctl daemon-reload
+echo -500 | sudo tee /proc/$(pgrep -u 1000 -x systemd)/oom_score_adj
+```
+
+`~/.config/systemd/user.conf.d/oom.conf` sets `DefaultOOMScoreAdjust=200`, so
+other user services stay ordinary victims instead of inheriting the low score.
+
 ### Alerting
 
 Pushes go to a phone through [ntfy.sh](https://ntfy.sh) (free app, no account).

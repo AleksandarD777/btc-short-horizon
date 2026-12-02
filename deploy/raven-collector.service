@@ -18,6 +18,10 @@ RestartSec=5
 # SIGTERM triggers the final flush; give it time before SIGKILL.
 KillSignal=SIGTERM
 TimeoutStopSec=30
+# If the VPS runs out of memory, the kernel should kill anything but this.
+# A user manager can't lower a score below its own (root starts it at 100),
+# so this only works after root lowers the manager's score; see README.
+OOMScoreAdjust=-500
 
 [Install]
 WantedBy=default.target
