@@ -218,3 +218,11 @@ The holdout will be almost all weekend (Sat–Sun), while training is mostly wee
 **Spot–perp:** almost all co-movement is within the same 100 ms. Perp leads slightly (correlations 0.22 vs 0.20 at ±100 ms, about 0.1 s). On a 1 s grid that only helps through the most recent perp returns, so the baseline gets perp returns over the last 1 s and 5 s.
 
 **H1 (preliminary, 24 hourly boundaries):** no extra activity in the last 10 s before any boundary class, compared to the :30 placebo. Hourly is +0.06 with CI −0.29…+0.57; the others are slightly negative. There is a clear burst right after boundaries, bigger for bigger boundaries. So the contestedness rule does not trigger for now. I check again at freeze. Clock features target the size of moves after boundaries.
+
+---
+
+## 2 Dec: Clock features enter through interactions
+
+The boundary effect comes after the boundary and is about size, not direction: activity jumps right after it, and nothing shows before it. So clock features (time since the last boundary, by class) enter the ridge mainly as interactions with recent activity and |return|, not on their own. I add "clock features predict |y5|" as a secondary result.
+
+H1 bootstrap bands now resample whole UTC hours, paired with the placebo, and H1 is reported with and without funding windows.
