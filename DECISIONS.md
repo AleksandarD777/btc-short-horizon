@@ -194,3 +194,15 @@ I've already spent a good part of my budget on the VPS and collector, so I'm cut
 I stop collecting on Sun 6 Dec at 08:00 UTC. Continuous capture started on 1 Dec at 20:00:42 UTC, so that's about 108 hours. The last 20% starts at **5 Dec 10:24 UTC**. Fixed in `config/` and committed before any exploration.
 
 The holdout will be almost all weekend (Sat–Sun), while training is mostly weekdays. Weekend crypto is quieter, so I expect the holdout numbers to differ from validation. I'll treat it as a test of how the model holds up under that shift.
+
+---
+
+## 2 Dec: Boundary event study, how I test H1 and H2
+
+**Classes:** hourly, 15 min (not hourly), 5 min (not 15 min), minute only, so no boundary counts twice. Placebo: the same windows around :30 of every minute.
+
+**H1:** activity (trade count, volume, signed flow) in the last 10 s before the boundary vs a −180…−60 s baseline, the same for all classes, because −60…0 is inside the 60 s TWAP window of the 5 and 15 min contracts. Measured on aggTrade aligned on exchange trade time T: the candle close is defined in exchange time, and this is description, not a feature. Every feature still uses ts_local only.
+
+**H2:** an estimate with a 95% CI per class, plus one pooled coefficient across all classes for power, each against the placebo. Minimum detectable effect (80% power, random-walk approximation, ~86 hourly boundaries before the holdout) for y5: about −0.21 hourly, −0.12 at 15 min, −0.08 at 5 min, −0.03 pooled; roughly 2.5× larger for y30. So Dai, Jia & Yu's −0.10 is only within reach pooled.
+
+**Confounds:** perp funding (00, 08, 16 UTC; 11 of the ~86 hourly boundaries) is the main one, flagged and reported with and without. Late delivery (> 1 s) is a flag on the grid, not a drop; the freeze gap now starts at 15:09:04.
