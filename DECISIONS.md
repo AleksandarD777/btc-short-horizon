@@ -226,3 +226,20 @@ The holdout will be almost all weekend (Sat–Sun), while training is mostly wee
 The boundary effect comes after the boundary and is about size, not direction: activity jumps right after it, and nothing shows before it. So clock features (time since the last boundary, by class) enter the ridge mainly as interactions with recent activity and |return|, not on their own. I add "clock features predict |y5|" as a secondary result.
 
 H1 bootstrap bands now resample whole UTC hours, paired with the placebo, and H1 is reported with and without funding windows.
+
+---
+
+## 2 Dec: Simplified the scope
+
+The plan had grown too many branches, so I cut it back to one chain:
+
+1. Data: collector and quality checks.
+2. Target: tiny moves, many zeros, fat tails, overlapping labels.
+3. Baseline: what pushes the price right now. Only directional features: top-of-book imbalance, order flow imbalance, recent own returns, perp return, basis. Perp-leads-spot and imbalance aren't separate ideas, they're baseline features.
+4. My idea: does the clock add anything on top?
+5. Polymarket is a side note: no sign of pushing before settlement so far.
+
+Dropped: deeper book levels (no full local book), the reversal test (too few events), and volatility features in the baseline (they predict size, not direction).
+Two fixes: the :30 placebo sits 20–30 s after a minute burst, so it made every boundary look quiet. I now compare against plain minute boundaries, which sit at the same seconds of the minute. And I train on winsorised y but evaluate on raw y.
+
+**Notes:** "Order flow imbalance" is two features, named correctly: OFI (Cont et al., from bookTicker best-queue changes) and trade imbalance (signed aggTrade volume). This replaces the interaction part of "Clock features enter through interactions": one flag (within 60 s after a 5/15/60 min boundary) interacts with OFI and top-of-book imbalance, and the size idea becomes the |y5| result, tested against a volatility baseline (recent |return| and trade rate).
