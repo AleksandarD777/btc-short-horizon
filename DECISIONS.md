@@ -243,3 +243,9 @@ Dropped: deeper book levels (no full local book), the reversal test (too few eve
 Two fixes: the :30 placebo sits 20–30 s after a minute burst, so it made every boundary look quiet. I now compare against plain minute boundaries, which sit at the same seconds of the minute. And I train on winsorised y but evaluate on raw y.
 
 **Notes:** "Order flow imbalance" is two features, named correctly: OFI (Cont et al., from bookTicker best-queue changes) and trade imbalance (signed aggTrade volume). This replaces the interaction part of "Clock features enter through interactions": one flag (within 60 s after a 5/15/60 min boundary) interacts with OFI and top-of-book imbalance, and the size idea becomes the |y5| result, tested against a volatility baseline (recent |return| and trade rate).
+
+---
+
+## 2 Dec: Baseline setup
+
+Walk-forward with a 12 h first training stretch and 6 h test folds (a last fold under 2 h is dropped); 90 s gap = 30 s purge + 60 s embargo. α from an inner time split (last 20% of training, same gap), grid 0.1–10⁶. Directional accuracy counts a forecast of exactly 0 as a coin flip, so every model is scored on the same rows. Naive benchmark: in-fold beta on last-1 s perp return, no intercept.
