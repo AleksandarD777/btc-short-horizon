@@ -24,11 +24,26 @@ STABLE_CONNECTION_S = 60.0
 # Binance's own pings are answered automatically by the websockets library.
 CLIENT_PING_INTERVAL_S = 20.0
 CLIENT_PING_TIMEOUT_S = 20.0
+# Reasons receive_messages returns when the server ended the connection on
+# purpose: Binance's 24 h limit (a clean close) or a spot serverShutdown.
+PLANNED_CLOSE_REASONS = ("closed by server", "serverShutdown")
 
 
 def backoff_delay_s(attempt: int) -> float:
     """Return the wait before reconnect attempt n (0-based): 1, 2, 4, ... 60 s."""
     return min(BACKOFF_START_S * 2**attempt, BACKOFF_MAX_S)
+
+
+def reconnect_plan(attempt: int, stable: bool, reason: str) -> tuple[float, int]:
+    """Return (seconds to wait, next attempt number) after a disconnect."""
+    if stable:
+        attempt = 0
+    if stable and reason in PLANNED_CLOSE_REASONS:
+        # A planned close of a healthy connection: the server is fine, so
+        # reconnect at once. Every second spent waiting is a gap in the data.
+        # If this attempt fails, the next one backs off from 1 s as usual.
+        return 0.0, attempt
+    return backoff_delay_s(attempt), attempt + 1
 
 
 async def run_connection(conn: ConnectionConfig, state: CollectorState) -> None:
@@ -67,13 +82,11 @@ async def run_connection(conn: ConnectionConfig, state: CollectorState) -> None:
             reason=reason,
             was_connected=connected_at is not None,  # False: the connect itself failed
         )
-        if (
+        stable = (
             connected_at is not None
             and time.monotonic() - connected_at >= STABLE_CONNECTION_S
-        ):
-            attempt = 0
-        delay_s = backoff_delay_s(attempt)
-        attempt += 1
+        )
+        delay_s, attempt = reconnect_plan(attempt, stable, reason)
         state.events.write("reconnect_wait", connection=conn.name, delay_s=delay_s)
         await asyncio.sleep(delay_s)
 
