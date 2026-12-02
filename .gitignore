@@ -6,3 +6,6 @@ __pycache__/
 .env
 *.parquet
 !sample_data/**/*.parquet
+
+# CSV exports for eyeballing data (scripts/export_sample.py)
+sample_inspect/
