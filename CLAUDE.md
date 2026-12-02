@@ -36,6 +36,10 @@ Prefer simple, correct and explainable over clever.
 - Keep dependencies few: websockets, pyarrow, pandas, numpy, scikit-learn,
   matplotlib, (statsmodels if needed). Ask before adding anything heavier.
 - Raw data lives **outside the repo** (path from `DATA_DIR` env var).
+- **Memory: the collector shares a 12 GB VPS.** Every research script runs under
+  `systemd-run --user --scope -p MemoryMax=6G uv run python scripts/...`, and
+  processes data in chunks (per hour or day), never all of it at once.
+  (2 Dec: a 10.7 GB job froze the VPS for 6 min and cost collector data.)
 
 ## Git workflow
 
