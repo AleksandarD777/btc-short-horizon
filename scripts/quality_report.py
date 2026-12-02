@@ -29,8 +29,8 @@ from research.data import (
 )
 from research.gaps import (
     CONNECTION_STREAMS,
-    Segment,
     cross_check,
+    hour_segments,
     in_gaps,
     load_known_gaps,
     merge_segments,
@@ -202,15 +202,7 @@ def scan_streams(data_dir: Path, start_us: int, end_us: int, known_gaps, holdout
             res["rates"].append((hour, n / covered_s))
             if n == 0:
                 continue
-            grouped = rows.group_by(["run_id", "conn_id"]).aggregate(
-                [("ts_local", "min"), ("ts_local", "max")]
-            )
-            for g in grouped.to_pylist():
-                res["segments"].append(
-                    Segment(
-                        g["run_id"], g["conn_id"], g["ts_local_min"], g["ts_local_max"]
-                    )
-                )
+            res["segments"] += hour_segments(rows)
             if table in ID_COLUMNS:
                 ids = np.column_stack(
                     [rows[c].to_numpy().astype(np.int64) for c in ID_COLUMNS[table]]

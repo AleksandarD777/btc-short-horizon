@@ -13,6 +13,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 import numpy as np
+import pyarrow as pa
 
 from research.data import REPO_DIR
 
@@ -24,6 +25,10 @@ CONNECTION_STREAMS = {
     "um_public": ("binance_um", "bookTicker"),
     "um_market": ("binance_um", "markPrice"),
 }
+US_PER_S = 1_000_000
+# Why a grid point was dropped: its feature window, label window, or both
+# touch a gap. 0 means kept.
+DROP_REASONS = {0: "", 1: "feature", 2: "label", 3: "both"}
 
 
 @dataclass(frozen=True)
@@ -53,6 +58,17 @@ def load_known_gaps(path: Path = KNOWN_GAPS) -> list[Gap]:
     return [
         Gap(e["start_us"], e["end_us"], "known", " ".join(e["reason"].split()))
         for e in entries
+    ]
+
+
+def hour_segments(rows: pa.Table) -> list[Segment]:
+    """Return one Segment per (run_id, conn_id) in one hour of one stream."""
+    grouped = rows.group_by(["run_id", "conn_id"]).aggregate(
+        [("ts_local", "min"), ("ts_local", "max")]
+    )
+    return [
+        Segment(g["run_id"], g["conn_id"], g["ts_local_min"], g["ts_local_max"])
+        for g in grouped.to_pylist()
     ]
 
 
@@ -116,6 +132,36 @@ def in_gaps(ts_us: np.ndarray, gaps: list[Gap]) -> np.ndarray:
     for gap in gaps:
         inside |= (ts_us >= gap.start_us) & (ts_us <= gap.end_us)
     return inside
+
+
+def gap_hits(
+    grid_ts: np.ndarray, gap: Gap, feature_window_s: int, label_window_s: int
+) -> tuple[np.ndarray, np.ndarray]:
+    """Return (feature, label): where [t-W, t] or [t, t+H] touches the gap.
+
+    Both are closed intervals, as is the gap [last row before, first row
+    after]: touching the edge counts, so a point is never kept on a tie.
+    """
+    feature = (grid_ts >= gap.start_us) & (
+        grid_ts - feature_window_s * US_PER_S <= gap.end_us
+    )
+    label = (grid_ts <= gap.end_us) & (
+        grid_ts + label_window_s * US_PER_S >= gap.start_us
+    )
+    return feature, label
+
+
+def mask_grid(
+    grid_ts: np.ndarray, gaps: list[Gap], feature_window_s: int, label_window_s: int
+) -> np.ndarray:
+    """Return a drop code per grid point (see DROP_REASONS; 0 = keep)."""
+    feature = np.zeros(len(grid_ts), dtype=bool)
+    label = np.zeros(len(grid_ts), dtype=bool)
+    for gap in gaps:
+        f, lab = gap_hits(grid_ts, gap, feature_window_s, label_window_s)
+        feature |= f
+        label |= lab
+    return feature.astype(np.int8) + 2 * label.astype(np.int8)
 
 
 def cross_check(known: list[Gap], found: list[Gap], start_us: int) -> list[str]:

@@ -1,0 +1,17 @@
+# Research settings read by the grid, targets, gap mask and (later) features.
+
+# Target horizons: y_h(t) = 1e4 * ln(m(t+h) / m(t)), in bp.
+horizons_s = [5, 30]
+
+# The gap mask drops a grid point if [t - feature window, t] or
+# [t, t + longest horizon] touches a gap. The feature window is the longest
+# lookback below, but never less than this floor.
+min_feature_window_s = 60
+
+# Upstream delivery later than this (ts_local - ts_exchange) sets the grid's
+# late flag; those points are kept, so analyses can be rerun without them.
+late_ms = 1000
+
+# One line per feature: its longest lookback in seconds. Feature code reads its
+# lookback from here, so adding e.g. realised_vol_5m = 300 widens the mask.
+[feature_lookback_s]
