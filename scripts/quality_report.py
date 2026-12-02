@@ -446,7 +446,8 @@ def build_markdown(period, start_us, end_us, results, gaps, checks, events) -> s
         "nothing in that window; messages queued meanwhile were read in a burst "
         "with `ts_local` up to 365 s late. Those rows lie inside the known gap and "
         "are excluded from latency statistics and masked out of the grid. Delivery "
-        "was already late (up to 3.9 s) from 15:09:04, 15 s before the gap. Spot "
+        "was already over 1 s late from 15:09:04 as the machine slowed, so the "
+        "known gap starts there (15:09:04–15:15:26, 382 s). Spot "
         "and perp-public reconnected; depth resynced from fresh snapshots. "
         "Details: `notes/incidents.md`.\n"
     )

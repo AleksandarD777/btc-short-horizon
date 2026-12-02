@@ -1,6 +1,6 @@
 ## Data quality
 
-Continuous capture from **01 Dec 20:00:41 UTC** to **02 Dec 16:51:24 UTC** (holdout cutoff 05 Dec 10:24:08 UTC; nothing after it is read). **20.8 h** elapsed, **20.7 h** captured, uptime **99.493%** (380.3 s in gaps).
+Continuous capture from **01 Dec 20:00:41 UTC** to **02 Dec 19:50:41 UTC** (holdout cutoff 05 Dec 10:24:08 UTC; nothing after it is read). **23.8 h** elapsed, **23.7 h** captured, uptime **99.540%** (395.0 s in gaps).
 
 ### Gaps
 
@@ -10,7 +10,7 @@ Continuous capture from **01 Dec 20:00:41 UTC** to **02 Dec 16:51:24 UTC** (hold
 | 02 Dec 14:02:30.117 | 12.1 s | known | planned restart (deploy at HH:02:30); 10 s close_timeout on shutdown |
 | 02 Dec 14:02:30.135 | 11.9 s | run_change | um_public: run 1796155240829954 conn 1 -> run 1796220161240422 conn 1 |
 | 02 Dec 14:02:30.150 | 11.9 s | run_change | spot: run 1796155240829954 conn 1 -> run 1796220161240422 conn 1 |
-| 02 Dec 15:09:19.105 | 367.2 s | known | Shared VPS: another user's job ran out of memory (10.7 GB of 12 GB, no swap) and the machi |
+| 02 Dec 15:09:04.436 | 381.9 s | known | Shared VPS: another user's job ran out of memory (10.7 GB of 12 GB, no swap) and the machi |
 | 02 Dec 15:15:24.027 | 2.0 s | seam | spot: run 1796220161240422 conn 1 -> run 1796220161240422 conn 2 |
 | 02 Dec 15:15:24.449 | 1.9 s | seam | um_public: run 1796220161240422 conn 1 -> run 1796220161240422 conn 2 |
 
@@ -18,22 +18,22 @@ Type *known* comes from `config/known_gaps.toml`; *seam* and *run_change* are fo
 
 - known gap at 01 Dec 20:00:31 UTC: ends at the continuous-capture start
 - known gap at 02 Dec 14:02:30 UTC: matches run_change
-- known gap at 02 Dec 15:09:19 UTC: matches seam
+- known gap at 02 Dec 15:09:04 UTC: matches seam
 
 ### Messages per second
 
 | stream | rows | mean msg/s | lowest hour | highest hour |
 |---|---|---|---|---|
-| binance_spot/bookTicker | 14,187,257 | 189.06 | 106.20 | 356.93 |
-| binance_spot/aggTrade | 819,316 | 10.92 | 6.03 | 25.76 |
-| binance_spot/depth | 744,937 | 9.93 | 9.03 | 10.00 |
-| binance_spot/depth_snapshot | 127 | 0.00 | 0.00 | 0.00 |
-| binance_um/bookTicker | 41,708,612 | 555.80 | 309.72 | 1219.09 |
-| binance_um/aggTrade | 1,414,205 | 18.85 | 9.20 | 50.02 |
-| binance_um/depth | 731,829 | 9.75 | 8.82 | 9.80 |
-| binance_um/depth_snapshot | 127 | 0.00 | 0.00 | 0.00 |
-| binance_um/markPrice | 75,031 | 1.00 | 1.00 | 1.00 |
-| binance_um/forceOrder | 993 | 0.01 | 0.00 | 0.03 |
+| binance_spot/bookTicker | 15,947,448 | 185.87 | 106.20 | 356.93 |
+| binance_spot/aggTrade | 917,361 | 10.69 | 6.03 | 25.76 |
+| binance_spot/depth | 852,313 | 9.93 | 9.03 | 10.00 |
+| binance_spot/depth_snapshot | 145 | 0.00 | 0.00 | 0.00 |
+| binance_um/bookTicker | 46,975,796 | 547.51 | 309.72 | 1219.09 |
+| binance_um/aggTrade | 1,574,272 | 18.35 | 9.20 | 50.02 |
+| binance_um/depth | 837,274 | 9.76 | 8.82 | 9.80 |
+| binance_um/depth_snapshot | 145 | 0.00 | 0.00 | 0.00 |
+| binance_um/markPrice | 85,787 | 1.00 | 1.00 | 1.00 |
+| binance_um/forceOrder | 1,089 | 0.01 | 0.00 | 0.03 |
 
 ![Message rates](reports/figures/message_rates.png)
 
@@ -43,8 +43,8 @@ Type *known* comes from `config/known_gaps.toml`; *seam* and *run_change* are fo
 
 | | messages | p50 | p90 | p99 | p99.9 | max bin | left out |
 |---|---|---|---|---|---|---|---|
-| spot (aggTrade, E) | 818,851 | 117.4 ms | 140.0 ms | 385.2 ms | 479.7 ms | 3,912 ms | 465 |
-| perp (bookTicker, E) | 41,695,592 | 121.7 ms | 142.1 ms | 403.4 ms | 1,547 ms | > 5000 ms | 13,020 |
+| spot (aggTrade, E) | 916,705 | 116.8 ms | 138.7 ms | 382.0 ms | 449.6 ms | 3,912 ms | 656 |
+| perp (bookTicker, E) | 46,951,039 | 120.8 ms | 141.4 ms | 376.1 ms | 1,492 ms | > 5000 ms | 24,757 |
 
 ![Latency](reports/figures/latency_cdf.png)
 
@@ -53,7 +53,6 @@ Type *known* comes from `config/known_gaps.toml`; *seam* and *run_change* are fo
 | stream | start (UTC) | length | late rows | max latency |
 |---|---|---|---|---|
 | spot (aggTrade, E) | 02 Dec 11:56:03 | 1 s | 130 | 3,912 ms |
-| spot (aggTrade, E) | 02 Dec 15:09:04 | 13 s | 150 | 2,496 ms |
 | spot (aggTrade, E) | 2 more short episode(s), < 100 rows | | | |
 | perp (bookTicker, E) | 01 Dec 21:05:02 | 3 s | 9,110 | 1,416 ms |
 | perp (bookTicker, E) | 01 Dec 22:37:04 | 12 s | 44,937 | 1,531 ms |
@@ -64,8 +63,8 @@ Type *known* comes from `config/known_gaps.toml`; *seam* and *run_change* are fo
 | perp (bookTicker, E) | 02 Dec 11:58:17 | 0 s | 256 | 1,447 ms |
 | perp (bookTicker, E) | 02 Dec 14:30:03 | 11 s | 30,873 | 1,331 ms |
 | perp (bookTicker, E) | 02 Dec 14:30:21 | 4 s | 10,099 | 1,216 ms |
-| perp (bookTicker, E) | 02 Dec 15:09:04 | 15 s | 8,224 | 3,928 ms |
 | perp (bookTicker, E) | 02 Dec 16:50:50 | 5 s | 10,803 | 1,435 ms |
+| perp (bookTicker, E) | 02 Dec 17:08:25 | 0 s | 599 | 1,015 ms |
 | perp (bookTicker, E) | 1 more short episode(s), < 100 rows | | | |
 
 ### Collector lag
@@ -74,10 +73,10 @@ From `events.jsonl`. Loop lag is how late a 100 ms sleep wakes up; it bounds how
 
 | | samples | median | p99 | max |
 |---|---|---|---|---|
-| event-loop lag, max per minute | 1,244 | 30.9 ms | 95.7 ms | 365,054 ms |
-| event-loop lag, p99 per minute | 1,244 | 11.3 ms | 26.4 ms | 3,159 ms |
-| loop lag during a flush (max) | 160 | 27.0 ms | 116.9 ms | 635.2 ms |
-| flush duration | 1,235 | 393.1 ms | 1,175 ms | 1,841 ms |
+| event-loop lag, max per minute | 1,423 | 30.9 ms | 93.5 ms | 365,054 ms |
+| event-loop lag, p99 per minute | 1,423 | 11.4 ms | 26.5 ms | 3,159 ms |
+| loop lag during a flush (max) | 339 | 22.0 ms | 108.4 ms | 635.2 ms |
+| flush duration | 1,414 | 391.1 ms | 1,155 ms | 1,841 ms |
 
 The 365 s maximum is the 2 Dec freeze (see Incident). ![Loop lag](reports/figures/loop_lag.png)
 
@@ -100,10 +99,10 @@ Offline sync check, no level book: a book is valid once a REST snapshot is bridg
 
 | venue | connections | syncs | chain breaks | book_valid coverage |
 |---|---|---|---|---|
-| binance_spot | 3 | 3 | 0 | 99.493% |
-| binance_um | 3 | 3 | 0 | 99.491% |
+| binance_spot | 3 | 3 | 0 | 99.539% |
+| binance_um | 3 | 3 | 0 | 99.538% |
 
 ### Incident: 2 Dec, machine froze for 6 minutes
 
-Shared VPS, another user's job ran out of memory, machine froze for 6 minutes (15:09:19–15:15:26 UTC). The collector survived but recorded nothing in that window; messages queued meanwhile were read in a burst with `ts_local` up to 365 s late. Those rows lie inside the known gap and are excluded from latency statistics and masked out of the grid. Delivery was already late (up to 3.9 s) from 15:09:04, 15 s before the gap. Spot and perp-public reconnected; depth resynced from fresh snapshots. Details: `notes/incidents.md`.
+Shared VPS, another user's job ran out of memory, machine froze for 6 minutes (15:09:19–15:15:26 UTC). The collector survived but recorded nothing in that window; messages queued meanwhile were read in a burst with `ts_local` up to 365 s late. Those rows lie inside the known gap and are excluded from latency statistics and masked out of the grid. Delivery was already over 1 s late from 15:09:04 as the machine slowed, so the known gap starts there (15:09:04–15:15:26, 382 s). Spot and perp-public reconnected; depth resynced from fresh snapshots. Details: `notes/incidents.md`.
 

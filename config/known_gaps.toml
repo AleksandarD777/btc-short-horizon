@@ -24,12 +24,13 @@ run_id_before = 1796155240829954
 run_id_after = 1796220161240422
 
 [[gaps]]
-start_us = 1796224159105000  # 2026-12-02 15:09:19.105 UTC
-end_us = 1796224526333366    # 2026-12-02 15:15:26.333 UTC (367 s)
+start_us = 1796224144436606  # 2026-12-02 15:09:04.437 UTC: first row > 1 s late
+end_us = 1796224526333366    # 2026-12-02 15:15:26.333 UTC (382 s)
 streams = "all"
 reason = """Shared VPS: another user's job ran out of memory (10.7 GB of 12 GB, no
 swap) and the machine froze for 6 min, until the kernel OOM-killed it at
-15:15:22. Messages queued during the freeze were read in a burst from
+15:15:22. Delivery was already over 1 s late from 15:09:04.437 as the machine
+slowed, so the gap starts there, not at the last row (15:09:19.105). Messages queued during the freeze were read in a burst from
 15:15:22.6 to 15:15:24.5 with ts_local up to 365 s late; those rows are inside
 this window and must not be used. spot and um_public then dropped and
 reconnected (conn_id 2); um_market stayed up."""

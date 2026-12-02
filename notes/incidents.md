@@ -13,6 +13,9 @@ froze for 6 minutes.
   the 12 GB RAM; with no swap the whole machine stalled until the kernel
   OOM killer killed it at 15:15:22 UTC. The collector was not killed but was
   frozen: no rows in any stream from 15:09:19.105 to 15:15:22.6.
+- **Onset:** delivery was already over 1 s late from 15:09:04.437 (first late
+  perp bookTicker row; spot and perp aggTrade within 40 ms), up to 3.9 s by
+  15:09:19. The known gap starts at 15:09:04.437 so the mask drops it too.
 - **Late rows:** messages queued in the socket buffers during the freeze were read
   in a burst from 15:15:22.6 to 15:15:24.5, with `ts_local` up to 365 s after
   `ts_exchange` (~26k rows, mostly perp bookTicker and aggTrade). Their
