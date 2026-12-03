@@ -7,7 +7,7 @@ __pycache__/
 *.parquet
 !sample_data/**/*.parquet
 
-# CSV exports for eyeballing data (scripts/export_sample.py)
+# CSV exports from the removed day-one tool (export_sample.py)
 sample_inspect/
 
 # Outputs of running the pipeline on the 10-minute raw sample
