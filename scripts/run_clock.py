@@ -76,16 +76,14 @@ def subsets(t: np.ndarray) -> dict[str, np.ndarray]:
     }
 
 
-def direction(rows: dict, h: int, folds, cfg, gap_us, theta, rng) -> dict:
+def direction(rows: dict, h: int, folds, cfg, theta, rng) -> dict:
     """Run baseline ridge vs ridge + clock for one horizon."""
     has_y = np.isfinite(rows[h])
     t, x, y = rows["t"][has_y], rows["x"][has_y], rows[h][has_y]
     x_base = x[:, : len(FEATURES)]
     columns = [FEATURES.index(c) for c in INTERACT_WITH]
     x_clock = add_clock(x_base, after_boundary(t), columns)
-    pooled, infos = walk_forward_pair(
-        x_base, x_clock, y, t, folds, cfg, gap_us, PERP_RET
-    )
+    pooled, infos = walk_forward_pair(x_base, x_clock, y, t, folds, cfg, PERP_RET)
     result = {"subsets": {}, "per_fold": [], "infos": infos}
     for name, sub in subsets(pooled["t"]).items():
         result["subsets"][name] = compare(pooled, sub, rng) | {
@@ -101,14 +99,14 @@ def direction(rows: dict, h: int, folds, cfg, gap_us, theta, rng) -> dict:
     return result
 
 
-def size(rows: dict, folds, cfg, gap_us, rng) -> dict:
+def size(rows: dict, folds, cfg, rng) -> dict:
     """Run the |y5| forecast: volatility baseline vs + clock flag."""
     has_y = np.isfinite(rows[5])
     t, x, y = rows["t"][has_y], rows["x"][has_y], np.abs(rows[5][has_y])
     x_vol = x[:, len(FEATURES) :]
     flag = after_boundary(t)
     x_clock = np.column_stack([x_vol, flag.astype(float)])
-    pooled, infos = walk_forward_pair(x_vol, x_clock, y, t, folds, cfg, gap_us, 0)
+    pooled, infos = walk_forward_pair(x_vol, x_clock, y, t, folds, cfg, 0)
     near = after_boundary(pooled["t"])
     return {
         "all": compare(pooled, np.ones(len(near), dtype=bool), rng),
@@ -146,8 +144,8 @@ def markdown(results: dict, sizes: dict, rows: dict, folds, cfg, thetas) -> str:
         f"flag, 1 for the {AFTER_WINDOW_S} s from each 5 min boundary (hourly and "
         "15 min ones included), plus flag × "
         + ", ".join(INTERACT_WITH)
-        + ". Both ridges use the same rows and alpha grid; alpha is chosen "
-        "separately for each. Gain = R²_zero(ridge + clock) − R²_zero(ridge), in "
+        + f". Both ridges use the same rows and alpha ({cfg['ridge_alpha']:g}, "
+        "fixed). Gain = R²_zero(ridge + clock) − R²_zero(ridge), in "
         "percentage points, with 95% bands resampling whole UTC hours. "
         f"Diebold–Mariano: t on the squared-error difference, Newey–West lag "
         f"{NW_LAG} (label overlap) and {NW_LAG_LONG} (whole window after a "
@@ -175,16 +173,11 @@ def markdown(results: dict, sizes: dict, rows: dict, folds, cfg, thetas) -> str:
         out.append("|---|---|---|---|")
         for r in res["per_fold"]:
             out.append(f"| {r['fold']} | {r['n']:,} | {ci(r['gain'])} | {dm_cell(r)} |")
-        out.append(
-            "\n**Clock coefficients per fold** (standardised; alpha chosen in-fold)\n"
-        )
+        out.append("\n**Clock coefficients per fold** (standardised)\n")
         out.append(
             "| term | " + " | ".join(f"fold {i['fold']}" for i in res["infos"]) + " |"
         )
         out.append("|---" * (len(res["infos"]) + 1) + "|")
-        out.append(
-            "| alpha | " + " | ".join(f"{i['alpha']:g}" for i in res["infos"]) + " |"
-        )
         for j, term in enumerate(CLOCK_TERMS):
             k = len(FEATURES) + j
             out.append(
@@ -248,11 +241,8 @@ def main() -> int:
         cfg["min_test_h"] * 3600,
         gap_s,
     )
-    gap_us = gap_s * 1_000_000
-    results = {
-        h: direction(rows, h, folds, cfg, gap_us, thetas[h], rng) for h in horizons
-    }
-    sizes = size(rows, folds, cfg, gap_us, rng)
+    results = {h: direction(rows, h, folds, cfg, thetas[h], rng) for h in horizons}
+    sizes = size(rows, folds, cfg, rng)
 
     panels = {
         f"y{h}: R²_zero gain from the clock": {

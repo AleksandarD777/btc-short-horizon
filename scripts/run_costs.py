@@ -53,14 +53,14 @@ ASSUMPTIONS = [
 ]
 
 
-def costs_for(rows: dict, h: int, folds, cfg, gap_us, theta, rng) -> dict:
+def costs_for(rows: dict, h: int, folds, cfg, theta, rng) -> dict:
     """Return trades and the break-even cost for both models at one horizon."""
     has_y = np.isfinite(rows[h])
     t, x, y = rows["t"][has_y], rows["x"][has_y], rows[h][has_y]
     columns = [FEATURES.index(c) for c in INTERACT_WITH]
     x_clock = add_clock(x, after_boundary(t), columns)
     pooled, _ = walk_forward_pair(
-        x, x_clock, y, t, folds, cfg, gap_us, FEATURES.index("perp_ret_1s")
+        x, x_clock, y, t, folds, cfg, FEATURES.index("perp_ret_1s")
     )
     test_hours = len(np.unique(pooled["t"] // US_PER_HOUR))
     out = {"n_test": len(pooled["y"]), "test_hours": test_hours}
@@ -132,10 +132,7 @@ def main() -> int:
         cfg["min_test_h"] * 3600,
         gap_s,
     )
-    results = {
-        h: costs_for(rows, h, folds, cfg, gap_s * 1_000_000, thetas[h], rng)
-        for h in horizons
-    }
+    results = {h: costs_for(rows, h, folds, cfg, thetas[h], rng) for h in horizons}
     curves = {
         f"y{h} (θ = {thetas[h]:g} bp)": {
             name: (res[name]["net"], res[name]["break_even"], res[name]["n"])

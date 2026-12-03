@@ -37,7 +37,7 @@ def utc_day(t_us: np.ndarray) -> np.ndarray:
     return np.array([labels[d] for d in days])
 
 
-def evaluate(rows: dict, h: int, folds, cfg, theta: float, gap_us: int) -> dict:
+def evaluate(rows: dict, h: int, folds, cfg, theta: float) -> dict:
     """Run the walk-forward for one horizon; return per-fold and pooled results."""
     has_y = np.isfinite(rows[h])
     t, x, y = rows["t"][has_y], rows["x"][has_y], rows[h][has_y]
@@ -49,7 +49,7 @@ def evaluate(rows: dict, h: int, folds, cfg, theta: float, gap_us: int) -> dict:
         if not test.any():
             continue
         fitted, info = fit_models(
-            x[train], y[train], t[train], cfg, gap_us, FEATURES.index("perp_ret_1s")
+            x[train], y[train], cfg, FEATURES.index("perp_ret_1s")
         )
         preds = {name: model.predict(x[test]) for name, model in fitted.items()}
         infos.append(info | {"fold": fold, "n_train": int(train.sum())})
@@ -124,7 +124,8 @@ def markdown(results: dict, folds, rows: dict, cfg: dict, thetas: dict) -> str:
         f"test folds of {cfg['test_fold_h']} h, gap {cfg['purge_s']} s purge + "
         f"{cfg['embargo_s']} s embargo. Ridge on {len(FEATURES)} standardised "
         f"features; scaler, winsor bounds ({cfg['winsor_quantiles'][0]:.1%} / "
-        f"{cfg['winsor_quantiles'][1]:.1%}), alpha and beta fitted in each fold. "
+        f"{cfg['winsor_quantiles'][1]:.1%}) and beta fitted in each fold; ridge "
+        f"alpha fixed at {cfg['ridge_alpha']:g}. "
         "Metrics on raw y, out of sample only. Preliminary: rerun at freeze.\n"
     )
     out.append("| fold | train until | test from | test to |")
@@ -150,18 +151,13 @@ def markdown(results: dict, folds, rows: dict, cfg: dict, thetas: dict) -> str:
         for m, by_theta in res["sensitivity"].items():
             cells = " | ".join(f"{fmt(a, 3)} ({n:,})" for a, n in by_theta.values())
             out.append(f"| {m} | {cells} |")
-        out.append(
-            "\n**Ridge per fold: alpha, naive beta, standardised coefficients**\n"
-        )
+        out.append("\n**Ridge per fold: naive beta, standardised coefficients**\n")
         out.append(
             "| feature | "
             + " | ".join(f"fold {i['fold'].index}" for i in res["infos"])
             + " |"
         )
         out.append("|---" * (len(res["infos"]) + 1) + "|")
-        out.append(
-            "| alpha | " + " | ".join(f"{i['alpha']:g}" for i in res["infos"]) + " |"
-        )
         out.append(
             "| naive beta | "
             + " | ".join(f"{i['beta']:.3f}" for i in res["infos"])
@@ -197,9 +193,7 @@ def main() -> int:
         cfg["min_test_h"] * 3600,
         gap_s,
     )
-    results = {
-        h: evaluate(rows, h, folds, cfg, thetas[h], gap_s * 1_000_000) for h in horizons
-    }
+    results = {h: evaluate(rows, h, folds, cfg, thetas[h]) for h in horizons}
     fig = plots.baseline_folds(
         {h: r["per_fold"] for h, r in results.items()}, MODELS[1:]
     )

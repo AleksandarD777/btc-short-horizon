@@ -42,24 +42,20 @@ def test_holdout_rows_are_refused():
     refuse_holdout(np.array([T0]), cutoff_us=T0 + S)
 
 
-def test_winsor_bounds_alpha_and_fit_use_training_rows_only():
+def test_winsor_bounds_and_fit_use_training_rows_only():
     rng = np.random.default_rng(4)
     x = rng.normal(size=(3000, 3))
     y = x @ [1.0, -0.5, 0.2] + rng.standard_t(3, size=3000)
     t = T0 + np.arange(3000) * S
     train = t < T0 + 2000 * S
-    cfg = {
-        "winsor_quantiles": [0.01, 0.99],
-        "alphas": [0.1, 1e4],
-        "alpha_val_share": 0.2,
-    }
-    fitted, info = fit_models(x[train], y[train], t[train], cfg, 90 * S, 0)
+    cfg = {"winsor_quantiles": [0.01, 0.99], "ridge_alpha": 1.0}
+    fitted, info = fit_models(x[train], y[train], cfg, 0)
     lo, hi = np.quantile(y[train], [0.01, 0.99])
     assert info["winsor"] == (pytest.approx(lo), pytest.approx(hi))
     # Refit on the training rows of a copy whose test labels are wrecked.
     wrecked = y.copy()
     wrecked[~train] = 1e6
-    again, _ = fit_models(x[train], wrecked[train], t[train], cfg, 90 * S, 0)
+    again, _ = fit_models(x[train], wrecked[train], cfg, 0)
     for name in fitted:
         np.testing.assert_array_equal(
             fitted[name].predict(x[~train]), again[name].predict(x[~train])

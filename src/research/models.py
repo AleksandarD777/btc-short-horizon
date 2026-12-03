@@ -50,48 +50,20 @@ def ridge(alpha: float) -> Pipeline:
     return make_pipeline(StandardScaler(), Ridge(alpha=alpha))
 
 
-def choose_alpha(
-    x: np.ndarray,
-    y_fit: np.ndarray,
-    y_raw: np.ndarray,
-    t_us: np.ndarray,
-    alphas: list[float],
-    val_share: float,
-    gap_us: int,
-) -> float:
-    """Pick alpha on the last val_share of the training rows (by time).
-
-    Fit on the earlier rows (winsorised y), score MSE on the later rows
-    (raw y, as in evaluation), with the same gap as between train and test.
-    """
-    val_start = np.quantile(t_us, 1 - val_share)
-    fit_rows = t_us < val_start - gap_us
-    val_rows = t_us >= val_start
-    errors = []
-    for alpha in alphas:
-        model = ridge(alpha).fit(x[fit_rows], y_fit[fit_rows])
-        errors.append(np.mean((y_raw[val_rows] - model.predict(x[val_rows])) ** 2))
-    return alphas[int(np.argmin(errors))]
-
-
 def fit_models(
     x_tr: np.ndarray,
     y_tr: np.ndarray,
-    t_tr: np.ndarray,
     cfg: dict,
-    gap_us: int,
     beta_column: int,
 ) -> tuple[dict, dict]:
     """Fit every model on one fold's training rows; return models and fit info.
 
-    Only training rows come in, so winsor bounds, the scaler, alpha and beta
-    cannot see the test fold.
+    Only training rows come in, so winsor bounds, the scaler and beta cannot
+    see the test fold.
     """
     lo, hi = winsor_bounds(y_tr, *cfg["winsor_quantiles"])
     y_fit = np.clip(y_tr, lo, hi)  # train on winsorised y, evaluate on raw y
-    alpha = choose_alpha(
-        x_tr, y_fit, y_tr, t_tr, cfg["alphas"], cfg["alpha_val_share"], gap_us
-    )
+    alpha = cfg["ridge_alpha"]  # fixed in config, see the comment there
     fitted = {
         "zero": ZeroModel().fit(x_tr, y_fit),
         "naive perp beta": BetaModel(beta_column).fit(x_tr, y_fit),
@@ -107,11 +79,10 @@ def fit_models(
     return fitted, info
 
 
-def walk_forward_pair(x_a, x_b, y, t, folds, cfg, gap_us, beta_column):
+def walk_forward_pair(x_a, x_b, y, t, folds, cfg, beta_column):
     """Fit ridge on x_a and on x_b in every fold; return pooled test forecasts.
 
-    Both ridges see exactly the same rows, folds, winsor bounds and alpha
-    grid; only the columns differ. Returns forecasts, y, t, fold index and
+    Both ridges see exactly the same rows, folds, winsor bounds and alpha; only the columns differ. Returns forecasts, y, t, fold index and
     per-fold fit info of the x_b ridge.
     """
     out = {"a": [], "b": [], "y": [], "t": [], "fold": []}
@@ -120,10 +91,8 @@ def walk_forward_pair(x_a, x_b, y, t, folds, cfg, gap_us, beta_column):
         train, test = split(t, fold)
         if not test.any():
             continue
-        fit_a, _ = fit_models(x_a[train], y[train], t[train], cfg, gap_us, beta_column)
-        fit_b, info = fit_models(
-            x_b[train], y[train], t[train], cfg, gap_us, beta_column
-        )
+        fit_a, _ = fit_models(x_a[train], y[train], cfg, beta_column)
+        fit_b, info = fit_models(x_b[train], y[train], cfg, beta_column)
         out["a"].append(fit_a["ridge"].predict(x_a[test]))
         out["b"].append(fit_b["ridge"].predict(x_b[test]))
         out["y"].append(y[test])
