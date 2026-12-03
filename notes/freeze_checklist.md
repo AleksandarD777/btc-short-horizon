@@ -23,7 +23,8 @@ Run in order. Each research step under the memory cap:
    - `scripts/build_grid.py --holdout`
    - `scripts/build_features.py --holdout`
    - `scripts/run_holdout.py --holdout`
-7. **Commit `reports/holdout.md`** as the last substantive commit. Push.
+7. **Commit `reports/holdout.md` and `reports/holdout_key.json`** (it fills the
+   notebook's holdout column) as the last substantive commit. Push.
 8. After that only text: README, notebook, AI_USAGE. No code or config change
    that would affect results.
    - Re-execute the notebook (it reads the sample and `reports/holdout.md`).
