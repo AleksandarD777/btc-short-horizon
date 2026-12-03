@@ -9,3 +9,11 @@ __pycache__/
 
 # CSV exports for eyeballing data (scripts/export_sample.py)
 sample_inspect/
+
+# Outputs of running the pipeline on the 10-minute raw sample
+sample_data/raw_10min/derived/
+sample_data/raw_10min/reports/
+
+# The sample is committed once, at freeze (scripts/make_sample.py), so git
+# history holds one copy of it.
+sample_data/
