@@ -372,6 +372,11 @@ def main() -> int:
     FIGURE_DIR.mkdir(parents=True, exist_ok=True)
     kept = grid["keep"]
 
+    # 0. Where data was lost, for the notebook's data section.
+    plots.drops_per_hour(grid["t"], grid["drop_reason"]).savefig(
+        FIGURE_DIR / "drops_per_hour.png", dpi=110
+    )
+
     # 1. Target distribution.
     horizons = config["horizons_s"]
     y = {h: np.where(kept, grid[f"y{h}"], np.nan) for h in horizons}

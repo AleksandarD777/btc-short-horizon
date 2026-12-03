@@ -6,6 +6,7 @@ import numpy as np
 from matplotlib.dates import DateFormatter
 from matplotlib.figure import Figure
 
+from research.grid import US_PER_HOUR
 from research.quality import LATENCY_BIN_MS
 
 
@@ -281,4 +282,34 @@ def cost_curve(
         "Trading the forecast's sign when |forecast| > θ: net PnL vs cost "
         "(out of sample, 95% bands resampling whole hours)"
     )
+    return fig
+
+
+def drops_per_hour(t_us: np.ndarray, reasons: np.ndarray) -> Figure:
+    """Plot grid seconds dropped per UTC hour, stacked by reason."""
+    hours = t_us // US_PER_HOUR
+    first = int(hours.min())
+    bins = np.arange(first, int(hours.max()) + 2)
+    fig = Figure(figsize=(10, 3.5), layout="constrained")
+    ax = fig.subplots()
+    dates = us_to_dates(bins[:-1] * US_PER_HOUR)
+    bottom = np.zeros(len(dates))
+    for k, (reason, label) in enumerate(
+        [
+            ("feature", "look-back window touches a gap"),
+            ("label", "look-ahead window touches a gap"),
+            ("both", "both windows touch a gap"),
+            ("late delivery", "data arrived late"),
+        ]
+    ):
+        counts = np.histogram(hours[reasons == reason], bins)[0]
+        ax.bar(dates, counts, width=1 / 26, bottom=bottom, color=f"C{k}", label=label)
+        bottom += counts
+    ax.set_xlabel("Hour (UTC)")
+    ax.set_ylabel("Seconds dropped in the hour (s)")
+    ax.set_title("Where data was lost: dropped seconds per hour")
+    ax.xaxis.set_major_formatter(DateFormatter("%d %b %H:%M"))
+    ax.tick_params(axis="x", labelrotation=30)
+    ax.legend(fontsize="small")
+    ax.grid(True, axis="y", alpha=0.3)
     return fig
