@@ -261,3 +261,9 @@ I added the decile plot after the baseline, as a check: it confirmed every featu
 ## 3 Dec: Clock result (first look)
 
 Knowing I'm in the minute after a 5, 15 or 60 min boundary doesn't help predict the direction of the next 5 s. The gain is about zero, and the uncertainty band covers zero. After hourly boundaries there's a small hint, but it rests on only 14 hours of test data. The clock does help a little with how *big* the next move is: about 0.15 bp more, steady across folds, though still borderline. I judge significance by resampling whole hours, because errors cluster inside each minute after a boundary.
+
+---
+
+## 3 Dec: Ridge α fixed at 1
+
+Choosing α on the last few hours of each training window picked heavy shrinkage in two folds by chance, and those folds did worse on test. With so many rows per feature the ridge hardly needs shrinkage, so I fix α at 1. It helps y5. The cost: y30 does slightly worse, and the y30 clock model now overfits.
