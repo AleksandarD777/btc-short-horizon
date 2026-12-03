@@ -12,3 +12,4 @@ One line each: what the assistant got wrong, and how it was caught.
 - 2 Dec, baseline: the ridge alpha grid stopped at 10⁴ and most folds chose the edge. Caught by reading the per-fold alphas; grid extended to 10⁶.
 - 2 Dec, baseline: the beta test used y = 2x, which can't tell a fit with an intercept from one without, so a broken beta passed. Caught in the break round; the test now uses y = 2x + 5.
 - 3 Dec, clock: expected t = 00:59:59 to follow a 15 min boundary; the last boundary is 00:55, a 5 min one. The code was right; caught when the new test failed before any break.
+- 3 Dec, alpha: wrote a test expecting the clock flag on at 1000 s past the hour (100 s after :15, so off). The code was right; caught when the new test failed before any break.
