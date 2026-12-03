@@ -76,7 +76,8 @@ The code refuses to read holdout rows otherwise.
 - **The baseline** (a ridge regression on imbalance, order flow, recent returns
   and the futures-spot gap) explains about 6% of the 5-second move and 1% of the
   30-second move, compared with predicting no move. It holds in every test
-  period. Details: `reports/baseline.md`.
+  period. It is short-lived: fed one second late, the model loses about two thirds
+  of its skill. Details: `reports/baseline.md`.
 - **The clock** adds nothing to the direction forecast. The result holds whether
   the model shrinks its weights a lot or a little. Details: `reports/clock.md`.
 - **Polymarket.** No sign of anyone pushing the price before short-bet settlement.
@@ -95,8 +96,8 @@ equals the imbalance times half the spread, so the imbalance feature carries it.
   without loss, and whether a rebuilt book would be valid is already tracked, so
   it can be rebuilt offline at any time. Nothing in my question needed price
   levels beyond the best quotes, so I spent the time on the test instead.
-- **A feature-delay curve, nonlinear features, other models.** Each would add
-  code without changing the answer to my question.
+- **Nonlinear features and other models.** Each would add code without changing
+  the answer to my question.
 
 ## What I would do with another week
 
