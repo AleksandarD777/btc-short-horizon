@@ -95,3 +95,34 @@ def test_directional_accuracy_counts_no_call_as_half():
     y_hat = np.array([1.0, 1.0, 9.0, 0.0])  # right, wrong, ignored (|y| <= 1), no call
     assert directional_accuracy(y, y_hat, 1.0) == (pytest.approx(0.5), 3)
     assert np.isnan(directional_accuracy(y, np.zeros(4), 1.0)[0])
+
+
+def test_holdout_fold_trains_before_the_gap_and_tests_only_the_holdout():
+    from research.validation import holdout_fold
+
+    cutoff = T0 + 1000 * S
+    t = T0 + np.arange(2000) * S
+    fold = holdout_fold(int(t[-1]) + 1, cutoff, 90)
+    train, test = split(t, fold)
+    # Every training label (30 s) plus the 60 s embargo ends before the holdout.
+    assert t[train].max() + 30 * S + 60 * S < cutoff
+    assert t[train].max() == cutoff - 91 * S
+    assert np.array_equal(test, t >= cutoff)  # exactly the holdout
+
+
+def test_holdout_script_refuses_without_the_flag():
+    import subprocess
+    import sys
+    from pathlib import Path
+
+    script = Path(__file__).resolve().parents[2] / "scripts" / "run_holdout.py"
+    # No DATA_DIR on purpose: it must stop before touching any data.
+    done = subprocess.run(
+        [sys.executable, str(script)],
+        check=False,
+        capture_output=True,
+        text=True,
+        env={},
+    )
+    assert done.returncode == 2
+    assert "Refusing" in done.stdout
