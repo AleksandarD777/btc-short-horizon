@@ -457,7 +457,10 @@ def main() -> int:
 
     period = load_period()
     start_us, end_us = window_from_args(args, period, int(time.time() * 1e6), SETTLE_S)
-    known = load_known_gaps()
+    # Only the known gaps that touch the window being reported.
+    known = [
+        g for g in load_known_gaps() if g.end_us >= start_us and g.start_us < end_us
+    ]
 
     results = scan_streams(data_dir, start_us, end_us, known, args.holdout)
     found = []
