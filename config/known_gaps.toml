@@ -50,3 +50,13 @@ Event-loop lag stayed at most 180 ms, so the collector was not stalled.
 Same process throughout."""
 run_id_before = 1796220161240422
 run_id_after = 1796220161240422
+
+[[gaps]]
+start_us = 1796310150675040  # 2026-12-03 15:02:30.675 UTC
+end_us = 1796310163222215    # 2026-12-03 15:02:43.222 UTC (12.5 s)
+streams = "all"
+reason = """planned restart (deploy at HH:02:30). The stopping process still had
+the 10 s close_timeout: the 1 s timeout was committed after it started, so it
+applies from this run on."""
+run_id_before = 1796220161240422
+run_id_after = 1796310162398874
