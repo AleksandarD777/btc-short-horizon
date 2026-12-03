@@ -37,7 +37,10 @@ def block_bootstrap_ratio(
 
     Resamples whole blocks (UTC hours): rows inside an hour are dependent,
     hours nearly are not. A mean is the ratio with a denominator of ones.
+    No rows (e.g. a rule that never trades) gives NaN.
     """
+    if len(numerator) == 0:
+        return float("nan"), float("nan"), float("nan")
     _, index = np.unique(block, return_inverse=True)
     n_blocks = int(index.max()) + 1
     num = np.bincount(index, weights=numerator, minlength=n_blocks)

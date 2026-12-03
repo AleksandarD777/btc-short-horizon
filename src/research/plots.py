@@ -255,7 +255,9 @@ def cost_curve(
             ax.fill_between(
                 costs_bp, net + (lo - be), net + (hi - be), color=color, alpha=0.2
             )
-            if be > 0:
+            if n == 0:
+                label, x = "no trades", costs_bp[0]
+            elif be > 0:
                 ax.axvline(be, color=color, ls=":", lw=1)
                 label, x = f"break-even {be:.2f} bp", be
             else:
