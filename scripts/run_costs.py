@@ -23,7 +23,7 @@ from research.gaps import us_label
 from research.models import walk_forward_pair
 from research.settings import load_research_config, ridge_alpha
 from research.stats import block_bootstrap_ratio
-from research.validation import walk_forward_folds
+from research.validation import folds_from_config
 
 COSTS_BP = np.linspace(0, 5, 51)  # round-trip cost per trade
 N_BOOT = 1000
@@ -118,20 +118,12 @@ def main() -> int:
     cfg = config["validation"]
     horizons = config["horizons_s"]
     thetas = {h: config["theta_bp"][str(h)] for h in horizons}
-    gap_s = cfg["purge_s"] + cfg["embargo_s"]
     rng = np.random.default_rng(SEED)
 
     rows = load_model_rows(
         data_dir, load_period().cutoff_us, horizons, FEATURES + VOL_FEATURES
     )
-    folds = walk_forward_folds(
-        int(rows["t"][0]),
-        int(rows["t"][-1]) + 1,
-        cfg["min_train_h"] * 3600,
-        cfg["test_fold_h"] * 3600,
-        cfg["min_test_h"] * 3600,
-        gap_s,
-    )
+    folds = folds_from_config(rows["t"], cfg)
     alphas = {
         h: (
             ridge_alpha(config, f"y{h}", "base"),

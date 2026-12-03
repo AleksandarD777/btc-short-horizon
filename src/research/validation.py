@@ -67,3 +67,15 @@ def holdout_fold(end_us: int, cutoff_us: int, gap_s: int) -> Fold:
     into the holdout (the same purge and embargo as every walk-forward fold).
     """
     return Fold(0, cutoff_us - gap_s * US_PER_S, cutoff_us, end_us)
+
+
+def folds_from_config(t_us: np.ndarray, cfg: dict) -> list[Fold]:
+    """Return the walk-forward folds over the rows' time span, from [validation]."""
+    return walk_forward_folds(
+        int(t_us[0]),
+        int(t_us[-1]) + 1,
+        cfg["min_train_h"] * 3600,
+        cfg["test_fold_h"] * 3600,
+        cfg["min_test_h"] * 3600,
+        cfg["purge_s"] + cfg["embargo_s"],
+    )

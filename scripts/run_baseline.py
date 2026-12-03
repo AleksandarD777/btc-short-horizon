@@ -22,7 +22,7 @@ from research.gaps import us_label
 from research.metrics import all_metrics, directional_accuracy
 from research.models import fit_models
 from research.settings import label_window_s, load_research_config, ridge_alpha
-from research.validation import split, walk_forward_folds
+from research.validation import folds_from_config, split
 
 MODELS = ["zero", "naive perp beta", "ridge"]  # names as in fit_models
 
@@ -186,17 +186,9 @@ def main() -> int:
     thetas = {h: config["theta_bp"][str(h)] for h in horizons}
     if cfg["purge_s"] < label_window_s(config):
         raise SystemExit("purge shorter than the longest label window")
-    gap_s = cfg["purge_s"] + cfg["embargo_s"]
 
     rows = load_model_rows(data_dir, load_period().cutoff_us, horizons, FEATURES)
-    folds = walk_forward_folds(
-        int(rows["t"][0]),
-        int(rows["t"][-1]) + 1,
-        cfg["min_train_h"] * 3600,
-        cfg["test_fold_h"] * 3600,
-        cfg["min_test_h"] * 3600,
-        gap_s,
-    )
+    folds = folds_from_config(rows["t"], cfg)
     alphas = {h: ridge_alpha(config, f"y{h}", "base") for h in horizons}
     results = {h: evaluate(rows, h, folds, cfg, thetas[h], alphas[h]) for h in horizons}
     fig = plots.baseline_folds(

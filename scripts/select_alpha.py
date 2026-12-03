@@ -24,7 +24,7 @@ from research.data import REPORTS_DIR, load_model_rows, load_period
 from research.features import FEATURES, VOL_FEATURES
 from research.models import walk_forward_pair
 from research.settings import load_research_config, ridge_alpha
-from research.validation import walk_forward_folds
+from research.validation import folds_from_config
 
 MODELS = {"a": "base", "b": "clock"}
 
@@ -89,14 +89,7 @@ def main() -> int:
     rows = load_model_rows(
         data_dir, load_period().cutoff_us, config["horizons_s"], FEATURES + VOL_FEATURES
     )
-    folds = walk_forward_folds(
-        int(rows["t"][0]),
-        int(rows["t"][-1]) + 1,
-        cfg["min_train_h"] * 3600,
-        cfg["test_fold_h"] * 3600,
-        cfg["min_test_h"] * 3600,
-        cfg["purge_s"] + cfg["embargo_s"],
-    )
+    folds = folds_from_config(rows["t"], cfg)
     curves, chosen = {}, {}
     for target in TARGETS:
         curves[target] = mse_by_alpha(model_inputs(rows, target), folds, cfg)
