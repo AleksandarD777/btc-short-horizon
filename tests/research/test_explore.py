@@ -2,6 +2,8 @@ import numpy as np
 import pytest
 
 from research.explore import (
+    bin_hour_sums,
+    bootstrap_bin_means,
     bootstrap_hours,
     boundary_class,
     cross_corr,
@@ -10,6 +12,7 @@ from research.explore import (
     hour_sums,
     is_funding,
     per_second,
+    quantile_bins,
     window_has_funding,
     window_ratio,
 )
@@ -86,3 +89,29 @@ def test_paired_bootstrap_of_the_placebo_against_itself_is_exactly_zero():
         {"a": sums, "placebo": sums}, "placebo", slice(15, 20), slice(0, 10), 200, rng
     )
     assert out["a"]["diff"] == (0.0, 0.0, 0.0)
+
+
+def test_quantile_bins_are_equal_size_and_ordered():
+    x = np.array([5.0, 0.0, 0.0, 0.0, 1.0, -2.0, 0.0, 3.0, 0.0, 0.0])
+    bins = quantile_bins(x, 5)
+    assert np.bincount(bins).tolist() == [2, 2, 2, 2, 2]
+    # A higher bin never holds a smaller value than a lower bin.
+    for b in range(4):
+        assert x[bins == b].max() <= x[bins == b + 1].min()
+    assert bins[5] == 0 and bins[0] == 4  # -2 lowest, 5 highest
+
+
+def test_bin_means_pool_hours_by_rows_not_by_hour():
+    # Hour 0: bin 0 has one row (y=0); hour 1: bin 0 has three rows (y=4).
+    bins = np.array([0, 1, 0, 0, 0, 1])
+    y = np.array([0.0, 1.0, 4.0, 4.0, 4.0, 1.0])
+    hour = np.array([0, 0, 1, 1, 1, 1])
+    sums, counts = bin_hour_sums(bins, y, hour, 2, 2)
+    (mean, lo, hi), (spread, s_lo, s_hi) = bootstrap_bin_means(
+        sums, counts, 200, np.random.default_rng(0)
+    )
+    assert mean.tolist() == [3.0, 1.0]  # (0 + 12) / 4, not (0 + 4) / 2
+    assert spread == -2.0
+    assert s_lo < spread < s_hi
+    assert lo[1] == hi[1] == 1.0  # every hour agrees on bin 1: no spread
+    assert lo[0] < 3.0 < hi[0]

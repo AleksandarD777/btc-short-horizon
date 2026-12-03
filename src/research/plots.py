@@ -178,3 +178,30 @@ def baseline_folds(per_fold: dict[int, list[dict]], models: list[str]) -> Figure
     axes[0, 0].legend(fontsize="small")
     fig.suptitle("Baseline out of sample, per fold")
     return fig
+
+
+def feature_deciles(
+    curves: dict[str, tuple[np.ndarray, np.ndarray, np.ndarray]], target: str
+) -> Figure:
+    """Plot mean target per feature decile, one small panel per feature."""
+    n_cols = 4
+    n_rows = -(-len(curves) // n_cols)
+    fig = Figure(figsize=(12, 2.6 * n_rows + 0.6), layout="constrained")
+    axes = fig.subplots(n_rows, n_cols, sharey=True).ravel()
+    deciles = np.arange(1, 11)
+    for ax, (name, (mean, lo, hi)) in zip(axes, curves.items(), strict=False):
+        ax.fill_between(deciles, lo, hi, color="C0", alpha=0.25)
+        ax.plot(deciles, mean, color="C0", marker="o", ms=3, lw=1)
+        ax.axhline(0, color="black", lw=0.5)
+        ax.set_title(name, fontsize="medium")
+        ax.set_xticks(deciles)
+        ax.set_xlabel("Feature decile (1 = lowest)")
+        ax.set_ylabel(f"Mean {target} (bp)")
+        ax.grid(True, alpha=0.3)
+    for ax in axes[len(curves) :]:
+        ax.set_visible(False)
+    fig.suptitle(
+        f"Mean {target} by feature decile, 95% bands resampling whole hours "
+        "(pre-cutoff, in-sample, same y axis)"
+    )
+    return fig

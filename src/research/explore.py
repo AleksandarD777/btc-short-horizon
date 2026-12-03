@@ -165,3 +165,50 @@ def bootstrap_hours(
             "diff": (ratio - ref, float(d_lo), float(d_hi)),
         }
     return out
+
+
+# --- feature deciles -------------------------------------------------------------
+
+
+def quantile_bins(x: np.ndarray, n_bins: int) -> np.ndarray:
+    """Return the equal-count bin (0..n_bins-1) of each value, by rank.
+
+    Ties are split by position (time order), so every bin has the same size
+    even when a feature is often exactly 0; tied rows can then land in
+    neighbouring bins with the same feature value.
+    """
+    order = np.argsort(x, kind="stable")
+    bins = np.empty(len(x), dtype=np.int64)
+    bins[order] = np.arange(len(x)) * n_bins // len(x)
+    return bins
+
+
+def bin_hour_sums(bins, y, hour_index, n_bins: int, n_hours: int):
+    """Return (sum of y, row count) per (hour, bin), each (n_hours, n_bins)."""
+    cell = hour_index * n_bins + bins
+    size = n_hours * n_bins
+    sums = np.bincount(cell, weights=y, minlength=size).reshape(n_hours, n_bins)
+    counts = np.bincount(cell, minlength=size).reshape(n_hours, n_bins)
+    return sums, counts
+
+
+def bootstrap_bin_means(sums, counts, n_boot: int, rng: np.random.Generator):
+    """Return mean y per bin, its 95% band, and the top-minus-bottom spread.
+
+    Resamples whole hours: neighbouring seconds share most of their label
+    window, so seconds are not independent but hours nearly are.
+    Returns (mean, lo, hi) per bin and (spread, lo, hi) for last - first bin.
+    """
+    n_hours = len(sums)
+    weights = np.stack(
+        [
+            np.bincount(rng.integers(0, n_hours, n_hours), minlength=n_hours)
+            for _ in range(n_boot)
+        ]
+    )
+    draws = (weights @ sums) / (weights @ counts)
+    mean = sums.sum(axis=0) / counts.sum(axis=0)
+    lo, hi = np.nanpercentile(draws, [2.5, 97.5], axis=0)
+    spread_draws = draws[:, -1] - draws[:, 0]
+    s_lo, s_hi = np.nanpercentile(spread_draws, [2.5, 97.5])
+    return (mean, lo, hi), (float(mean[-1] - mean[0]), float(s_lo), float(s_hi))

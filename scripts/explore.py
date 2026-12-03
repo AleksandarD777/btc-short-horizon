@@ -4,8 +4,9 @@
         uv run python scripts/explore.py
 
 Needs $DATA_DIR/derived/grid_1s.parquet from build_grid.py (pre-cutoff only).
-Reads raw data one hour at a time. Writes reports/exploration.md and four
-plots to reports/figures/.
+Reads raw data one hour at a time. Writes reports/exploration.md and its
+plots to reports/figures/. The feature-decile plot also needs
+$DATA_DIR/derived/features_1s.parquet from build_features.py.
 """
 
 import os
@@ -21,6 +22,8 @@ from research.explore import (
     CLASSES,
     QUANTILES,
     autocorr,
+    bin_hour_sums,
+    bootstrap_bin_means,
     bootstrap_hours,
     boundary_class,
     cross_corr,
@@ -29,9 +32,11 @@ from research.explore import (
     hour_sums,
     log_returns_bp,
     per_second,
+    quantile_bins,
     share_above,
     window_has_funding,
 )
+from research.features import FEATURES
 from research.gaps import us_label
 from research.grid import mid_asof
 
@@ -52,6 +57,25 @@ MEASURES = {
     "|1 s mid return| (bp)": "abs_return",
 }
 SEED = 7
+N_DECILES = 10
+# What each decile shape shows, written after looking at the plot. Reread
+# against the figure whenever the data is rerun (e.g. at freeze).
+DECILE_NOTES = {
+    "spot_imbalance": "Steepest feature; rises steadily across all deciles",
+    "perp_imbalance": "Almost a straight line; a bit flatter than spot",
+    "spot_ofi_1s": "Rising; steepest in the outer deciles, flat in 4–8",
+    "spot_ofi_5s": "Rising but levels off from decile 7; half the 1 s spread",
+    "perp_ofi_1s": "Like spot OFI 1 s: flat middle, steep tails",
+    "perp_ofi_5s": "Rising, flattening at the top; weaker than 1 s",
+    "spot_trade_imb_1s": "Flat around 0 in deciles 4–7 (21% exact 0), signal in tails",
+    "spot_trade_imb_5s": "Weakest flow feature; shallow rise, wide bands",
+    "perp_trade_imb_1s": "Rising, tails steeper; a bit stronger than spot",
+    "perp_trade_imb_5s": "Shallow steady rise; weaker than 1 s",
+    "spot_ret_1s": "Only the tails move (71% exact 0): same-direction on its own",
+    "spot_ret_1_5s": "Weak, shallow rise; decile 10 dips below 9 (bands overlap)",
+    "perp_ret_1s": "Like spot 1 s return: flat middle, same-direction tails",
+    "basis_bp": "Flat in deciles 3–9; only the extremes lean toward closing the gap",
+}
 
 
 def load_grid(data_dir: Path, cutoff_us: int) -> dict[str, np.ndarray]:
@@ -198,12 +222,74 @@ def event_study(grid: dict, series: dict, events: dict, rng) -> tuple:
     return curves, rows
 
 
+def feature_deciles(data_dir: Path, grid: dict, rng) -> dict[str, tuple]:
+    """Return mean y5 per decile of each baseline feature, with hour-block bands.
+
+    Same rows as the baseline: kept by the gap mask, every feature present,
+    y5 known. Bins use all pre-cutoff rows at once (descriptive, in-sample).
+    """
+    table = pq.read_table(data_dir / "derived" / "features_1s.parquet")
+    if not np.array_equal(table["t"].to_numpy(), grid["t"]):
+        raise SystemExit("grid and features are out of step; rebuild features")
+    x = {f: table[f].to_numpy() for f in FEATURES}
+    usable = grid["keep"] & np.isfinite(grid["y5"])
+    for values in x.values():
+        usable &= np.isfinite(values)
+    y5 = grid["y5"][usable]
+    _, hour_index = np.unique(grid["t"][usable] // US_PER_HOUR, return_inverse=True)
+    n_hours = int(hour_index.max()) + 1
+    out = {}
+    for f in FEATURES:
+        values = x[f][usable]
+        bins = quantile_bins(values, N_DECILES)
+        sums, counts = bin_hour_sums(bins, y5, hour_index, N_DECILES, n_hours)
+        curve, spread = bootstrap_bin_means(sums, counts, N_BOOT, rng)
+        out[f] = {
+            "curve": curve,
+            "spread": spread,
+            "zero_share": float(np.mean(values == 0)),
+        }
+    out["_n"] = int(usable.sum()), n_hours
+    return out
+
+
+def deciles_markdown(deciles: dict) -> list[str]:
+    """Return the feature-decile section of reports/exploration.md."""
+    n_rows, n_hours = deciles["_n"]
+    out = ["### Mean y5 by feature decile\n"]
+    out.append(
+        f"{n_rows:,} grid points (the baseline's rows) over {n_hours} hours, "
+        "pre-cutoff and in-sample: the deciles use all rows at once, so this "
+        "describes the data, it does not test a forecast. Equal-count bins by "
+        "rank; where a feature is often exactly 0, ties are split by time "
+        "order, so neighbouring deciles can hold the same value. 95% bands "
+        "and the spread CI resample whole UTC hours.\n"
+    )
+    out.append(
+        "| feature | exact 0 | decile 1 (bp) | decile 10 (bp) "
+        "| 10 − 1 (bp) [95% CI] | what the shape shows |"
+    )
+    out.append("|---|---|---|---|---|---|")
+    for f in FEATURES:
+        r = deciles[f]
+        mean = r["curve"][0]
+        d, lo, hi = r["spread"]
+        out.append(
+            f"| {f} | {r['zero_share']:.0%} | {mean[0]:+.3f} | {mean[-1]:+.3f} "
+            f"| {d:+.3f} [{lo:+.3f}, {hi:+.3f}] | {DECILE_NOTES[f]} |"
+        )
+    out.append("\n![Mean y5 by feature decile](reports/figures/feature_deciles.png)\n")
+    return out
+
+
 def fmt_q(stats: dict) -> str:
     """Format the quantiles of a stats dict as a table row."""
     return " | ".join(f"{stats['quantiles'][q]:.2f}" for q in QUANTILES)
 
 
-def markdown(target_stats, shares, acfs, lags_ms, ccf, h1_rows, period_text) -> str:
+def markdown(
+    target_stats, shares, acfs, lags_ms, ccf, h1_rows, deciles, period_text
+) -> str:
     """Return reports/exploration.md."""
     out = ["## Exploration (pre-cutoff data)\n", period_text + "\n"]
     out.append("### Targets\n")
@@ -307,6 +393,7 @@ def markdown(target_stats, shares, acfs, lags_ms, ccf, h1_rows, period_text) -> 
         out.append("")
     for name in ["trades", "volume", "abs_return"]:
         out.append(f"![Event study, {name}](reports/figures/event_study_{name}.png)\n")
+    out += deciles_markdown(deciles)
     return "\n".join(out) + "\n"
 
 
@@ -366,12 +453,21 @@ def main() -> int:
             offsets, curves[label], counts, label, panels, clocks[key]
         ).savefig(FIGURE_DIR / f"event_study_{key}.png", dpi=110)
 
+    # 5. Mean y5 by decile of each baseline feature.
+    deciles = feature_deciles(data_dir, grid, rng)
+    curves_by_feature = {f: deciles[f]["curve"] for f in FEATURES}
+    plots.feature_deciles(curves_by_feature, "y5").savefig(
+        FIGURE_DIR / "feature_deciles.png", dpi=110
+    )
+
     period_text = (
         f"Kept grid points from {us_label(int(grid['t'][0]))} to "
         f"{us_label(int(grid['t'][-1]))} ({kept.sum():,} of {len(kept):,}). "
         "Rerun at freeze; numbers here are preliminary."
     )
-    text = markdown(target_stats, shares, acfs, lags_ms, ccf, h1_rows, period_text)
+    text = markdown(
+        target_stats, shares, acfs, lags_ms, ccf, h1_rows, deciles, period_text
+    )
     (REPO_DIR / "reports" / "exploration.md").write_text(text, encoding="utf-8")
     print(text)
     return 0
