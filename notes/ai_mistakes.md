@@ -11,3 +11,4 @@ One line each: what the assistant got wrong, and how it was caught.
 - 2 Dec, baseline: scored forecasts of exactly 0 as wrong in directional accuracy, which put the naive model at 0.31 despite a positive IC. Caught by that mismatch; a no-call now counts as 0.5.
 - 2 Dec, baseline: the ridge alpha grid stopped at 10⁴ and most folds chose the edge. Caught by reading the per-fold alphas; grid extended to 10⁶.
 - 2 Dec, baseline: the beta test used y = 2x, which can't tell a fit with an intercept from one without, so a broken beta passed. Caught in the break round; the test now uses y = 2x + 5.
+- 3 Dec, clock: expected t = 00:59:59 to follow a 15 min boundary; the last boundary is 00:55, a 5 min one. The code was right; caught when the new test failed before any break.
