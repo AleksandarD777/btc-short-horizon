@@ -4,14 +4,14 @@
 
 | | points | share |
 |---|---|---|
-| kept | 94,206 | 99.330% |
+| kept | 93,145 | 98.212% |
 | dropped: feature window only | 180 | 0.190% |
 | dropped: label window only | 60 | 0.063% |
 | dropped: both windows | 395 | 0.416% |
+| dropped: a row > 1 s late in the windows | 1,061 | 1.119% |
 
-Of the kept points:
+Late delivery: a row of spot aggTrade, perp bookTicker or perp aggTrade arrived > 1 s after its exchange time inside [t − feature window, t + label window]. Those features were stale when we had them; shifting them back to exchange time would be lookahead, so the point is dropped. Of the kept points:
 
-- late flag (a row > 1 s late in the window): 1,061
 - y5 NaN (no mid at t+5 s: end of data or cutoff): 5
 - y30 NaN (no mid at t+30 s: end of data or cutoff): 30
 
