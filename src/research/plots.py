@@ -232,3 +232,51 @@ def clock_gain(
         ax.grid(True, axis="x", alpha=0.3)
     fig.suptitle("Out-of-sample gain from the clock, 95% bands resampling whole hours")
     return fig
+
+
+def cost_curve(
+    costs_bp: np.ndarray,
+    panels: dict[str, dict[str, tuple[np.ndarray, tuple[float, float, float], int]]],
+) -> Figure:
+    """Plot net PnL per trade against round-trip cost, marking break-even.
+
+    A negative break-even (losing before costs) is stated as text, not marked.
+
+    Each model's band is its break-even 95% band carried along the line
+    (the curve is the mean gross minus the cost, so only the level is
+    uncertain).
+    """
+    fig = Figure(figsize=(11, 4), layout="constrained")
+    axes = np.atleast_1d(fig.subplots(1, len(panels), sharey=True))
+    for ax, (title, models) in zip(axes, panels.items(), strict=True):
+        for k, (name, (net, (be, lo, hi), n)) in enumerate(models.items()):
+            color = f"C{k}"
+            ax.plot(costs_bp, net, color=color, lw=1.2, label=f"{name} ({n} trades)")
+            ax.fill_between(
+                costs_bp, net + (lo - be), net + (hi - be), color=color, alpha=0.2
+            )
+            if be > 0:
+                ax.axvline(be, color=color, ls=":", lw=1)
+                label, x = f"break-even {be:.2f} bp", be
+            else:
+                label, x = f"loses even at 0 cost ({be:.2f} bp)", costs_bp[0]
+            ax.annotate(
+                label,
+                (x, 0),
+                xytext=(4, 8 + 14 * k),
+                textcoords="offset points",
+                color=color,
+                fontsize="small",
+            )
+        ax.axhline(0, color="black", lw=0.6)
+        ax.set_xlim(costs_bp[0], costs_bp[-1])
+        ax.set_xlabel("Round-trip cost per trade (bp)")
+        ax.set_ylabel("Mean net PnL per trade (bp)")
+        ax.set_title(title, fontsize="medium")
+        ax.grid(True, alpha=0.3)
+        ax.legend(fontsize="small")
+    fig.suptitle(
+        "Trading the forecast's sign when |forecast| > θ: net PnL vs cost "
+        "(out of sample, 95% bands resampling whole hours)"
+    )
+    return fig
