@@ -2,7 +2,121 @@ Aleksandar Daskalov — amdaskalov@gmail.com
 
 # BTC short-horizon forecasting (Raven challenge)
 
-Work in progress. See `DECISIONS.md` for the running log.
+I recorded Binance's Bitcoin feeds live for about five days, from a small VPS,
+and tried to forecast the spot mid price 5 and 30 seconds ahead.
+
+**My question:** trading bursts right after round clock times (every minute, more
+at 5, 15 and 60 minutes). Does knowing where we are in that cycle improve the
+forecast?
+
+**The answer:** no, not for direction. The bursts are real, but they are bursts
+of activity, not of direction. A simple model of pressure in the order book
+forecasts the direction a little, in every test period, and the clock adds
+nothing to it. For the *size* of the next move the clock gives a small hint, not
+more.
+
+The full argument is in `notebooks/report.ipynb`. Every choice, including the
+ones I dropped, is in `DECISIONS.md`.
+
+## How to run
+
+```bash
+uv sync
+uv run pytest
+```
+
+**Everything at once, on the committed sample** (reproduces every report in
+`reports/`; `git diff reports/` stays empty):
+
+```bash
+DATA_DIR=sample_data/pre_holdout uv run python scripts/run_pipeline.py --from derived
+```
+
+**From raw collector files, on the 10-minute raw sample** (shows the raw → 1-second
+steps; its output goes to `sample_data/raw_10min/`):
+
+```bash
+DATA_DIR=sample_data/raw_10min uv run python scripts/run_pipeline.py --raw-only \
+    --start 2026-12-02T07:55:00Z --end 2026-12-02T08:05:00Z
+```
+
+**On the full data** (what I ran; about 20 minutes, capped at 6 GB on the shared VPS):
+
+```bash
+systemd-run --user --scope -p MemoryMax=6G env DATA_DIR=~/data/raven \
+    uv run python scripts/run_pipeline.py
+```
+
+**The notebook** reads the sample by default (`DATA = "sample"` in its first cell):
+
+```bash
+uv run jupyter nbconvert --to notebook --execute --inplace notebooks/report.ipynb
+```
+
+The holdout is evaluated once, by hand, with `scripts/run_holdout.py --holdout`.
+The code refuses to read holdout rows otherwise.
+
+| Folder | What is in it |
+|---|---|
+| `src/collector/` | live capture (the only code that touches the network) |
+| `src/research/` | grid, targets, features, validation, models, statistics, plots |
+| `scripts/` | thin entry points, one per step, and `run_pipeline.py` |
+| `config/` | collector settings, holdout cutoff, known gaps, research settings |
+| `reports/` | every result and figure, written by the scripts |
+| `notes/` | incidents, the freeze checklist, mistakes the AI made |
+
+## What I found
+
+<!-- Numbers are preliminary (data up to 2 Dec); rerun at freeze. -->
+
+- **The data.** About 99.5% uptime. The gaps are two planned restarts, a 6-minute
+  freeze when another user's job ran out of memory on the shared server, a short
+  network stall, and moments when Binance itself sent futures quotes late. Every
+  affected second is dropped and counted. Details: `reports/data_quality.md`.
+- **The baseline** (a ridge regression on imbalance, order flow, recent returns
+  and the futures-spot gap) explains about 6% of the 5-second move and 1% of the
+  30-second move, compared with predicting no move. It holds in every test
+  period. Details: `reports/baseline.md`.
+- **The clock** adds nothing to the direction forecast. The result holds whether
+  the model shrinks its weights a lot or a little. Details: `reports/clock.md`.
+- **Polymarket.** No sign of anyone pushing the price before short-bet settlement.
+  For hourly bets there are too few events to tell.
+- **What it is worth.** Trading the forecast breaks even at a round-trip cost of
+  about 1 to 1.5 bp, with no delay. A retail taker pays about 5 bp, so it is only
+  useful to a market maker. Details: `reports/costs.md`.
+- **Holdout.** Evaluated once at the end: `reports/holdout.md`.
+
+The weighted mid price is not a separate feature: its distance from the mid
+equals the imbalance times half the spread, so the imbalance feature carries it.
+
+## What I cut, and why
+
+- **A local 10-level order book.** The raw depth changes and snapshots are stored
+  without loss, and whether a rebuilt book would be valid is already tracked, so
+  it can be rebuilt offline at any time. Nothing in my question needed price
+  levels beyond the best quotes, so I spent the time on the test instead.
+- **A feature-delay curve, nonlinear features, other models.** Each would add
+  code without changing the answer to my question.
+
+## What I would do with another week
+
+1. Compare Binance history across Polymarket's launch and its switch to average
+   settlement prices. This is the cleanest test of the pushing idea, and the one I
+   most regret cutting.
+2. Turn the forecast into a quoting rule for a market maker and measure what it
+   earns, since that is who could use it.
+3. Build the 10-level book and ask whether depth adds anything.
+4. Collect weeks, not days, so hourly boundaries become numerous enough to test.
+5. Try simple nonlinear versions of the features that only matter in their tails.
+
+## What I would change about what I did
+
+- Look at each feature against the target *before* fitting the baseline, not
+  after.
+- Choose the model's shrinkage once, on all the validation data, from the start.
+  Choosing it inside each fold on a few hours was noisy.
+- Watch delivery delay, not only whether files keep arriving. My alerts missed the
+  late futures quotes because files kept coming.
 
 ## Collector
 

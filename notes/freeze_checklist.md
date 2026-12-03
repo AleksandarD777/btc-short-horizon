@@ -23,3 +23,8 @@ Run in order. Each research step under the memory cap:
 7. **Commit `reports/holdout.md`** as the last substantive commit. Push.
 8. After that only text: README, notebook numbers, AI_USAGE. No code or
    config change that would affect results.
+   - Re-execute the notebook (it reads the sample and `reports/holdout.md`).
+   - Update the README "What I found" numbers and remove its "preliminary" note.
+   - Add time spent (hours) to the README.
+9. Mon 7 Dec: fresh clone, run the sample command, add `CV.pdf`, invite
+   `raven-competition` before 13:00 CET.
