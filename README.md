@@ -109,6 +109,8 @@ equals the imbalance times half the spread, so the imbalance feature carries it.
 3. Build the 10-level book and ask whether depth adds anything.
 4. Collect weeks, not days, so hourly boundaries become numerous enough to test.
 5. Try simple nonlinear versions of the features that only matter in their tails.
+6. Delay the features by fractions of a second (10, 50, 250 ms), to see what speed
+   is worth below my 1-second grid.
 
 ## What I would change about what I did
 
