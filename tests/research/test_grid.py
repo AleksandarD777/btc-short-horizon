@@ -119,3 +119,14 @@ def test_real_config_lookbacks_fit_the_mask_window():
     config = load_research_config()
     check_lookbacks(config.get("feature_lookback_s", {}), feature_window_s(config))
     assert label_window_s(config) == 30
+
+
+def test_late_points_are_dropped_but_gap_reasons_are_kept():
+    from research.gaps import DROP_REASONS, drop_late
+
+    drop = np.array([0, 0, 1, 3, 0], dtype=np.int8)
+    late = np.array([True, False, True, True, False])
+    out = drop_late(drop, late)
+    assert [DROP_REASONS[int(c)] for c in out] == [
+        "late delivery", "", "feature", "both", ""
+    ]  # fmt: skip

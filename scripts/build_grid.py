@@ -11,6 +11,7 @@ import argparse
 import os
 import sys
 import time
+from datetime import datetime
 from pathlib import Path
 
 import numpy as np
@@ -18,10 +19,17 @@ import pyarrow as pa
 import pyarrow.compute as pc
 import pyarrow.parquet as pq
 
-from research.data import REPO_DIR, add_holdout_arg, iter_hours, load_period
+from research.data import (
+    REPO_DIR,
+    add_holdout_arg,
+    datetime_to_us,
+    iter_hours,
+    load_period,
+)
 from research.gaps import (
     CONNECTION_STREAMS,
     DROP_REASONS,
+    drop_late,
     gap_hits,
     hour_segments,
     load_known_gaps,
@@ -42,7 +50,12 @@ from research.settings import (
 SETTLE_S = 120
 # Streams whose latency (ts_local - ts_exchange) sets the late flag; spot
 # bookTicker has no exchange time, so spot lateness is seen on aggTrade.
-LATE_STREAMS = [("binance_spot", "aggTrade"), ("binance_um", "bookTicker")]
+# Perp aggTrade is checked too: the trade-imbalance features use it.
+LATE_STREAMS = [
+    ("binance_spot", "aggTrade"),
+    ("binance_um", "bookTicker"),
+    ("binance_um", "aggTrade"),
+]
 
 
 def build_mid(data_dir: Path, start_us: int, end_us: int, holdout: bool):
@@ -132,11 +145,19 @@ def summary_markdown(grid_ts, drop, late, y, gaps, window_f, window_l) -> str:
     for code, reason in DROP_REASONS.items():
         if code:
             n = int((drop == code).sum())
-            what = "both windows" if reason == "both" else f"{reason} window only"
+            what = {
+                "both": "both windows",
+                "late delivery": "a row > 1 s late in the windows",
+            }.get(reason, f"{reason} window only")
             out.append(f"| dropped: {what} | {n:,} | {n / total:.3%} |")
     out.append("")
-    out.append("Of the kept points:\n")
-    out.append(f"- late flag (a row > 1 s late in the window): {late[kept].sum():,}")
+    out.append(
+        "Late delivery: a row of spot aggTrade, perp bookTicker or perp aggTrade "
+        "arrived > 1 s after its exchange time inside [t − feature window, "
+        "t + label window]. Those features were stale when we had them; "
+        "shifting them back to exchange time would be lookahead, so the point "
+        "is dropped. Of the kept points:\n"
+    )
     for h, values in y.items():
         n_nan = int(np.isnan(values[kept]).sum())
         out.append(f"- y{h} NaN (no mid at t+{h} s: end of data or cutoff): {n_nan}")
@@ -158,6 +179,11 @@ def main() -> int:
     """Build the grid; return the exit code."""
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     add_holdout_arg(parser)
+    parser.add_argument(
+        "--end",
+        help="build up to this UTC time (ISO, e.g. 2026-12-02T22:21:23Z) "
+        "instead of now, to rebuild an earlier grid exactly",
+    )
     args = parser.parse_args()
     data_dir = Path(os.environ["DATA_DIR"]).expanduser()
 
@@ -169,6 +195,8 @@ def main() -> int:
     period = load_period()
     start_us = period.start_us
     end_us = min(int((time.time() - SETTLE_S) * 1e6), period.stop_us)
+    if args.end:
+        end_us = min(end_us, datetime_to_us(datetime.fromisoformat(args.end)))
     if not args.holdout:
         end_us = min(end_us, period.cutoff_us)
 
@@ -182,8 +210,8 @@ def main() -> int:
     gaps = load_known_gaps()
     for connection in CONNECTION_STREAMS:
         gaps += seams(merge_segments(segments[connection]), connection)
-    drop = mask_grid(grid_ts, gaps, window_f, window_l)
     late = late_flag(grid_ts, late_ts, window_f, window_l)
+    drop = drop_late(mask_grid(grid_ts, gaps, window_f, window_l), late)
     y = targets(grid_ts, mid, config["horizons_s"])
 
     columns = {"t": grid_ts, "mid": mid}

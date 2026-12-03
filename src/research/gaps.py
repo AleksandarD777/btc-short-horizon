@@ -27,8 +27,9 @@ CONNECTION_STREAMS = {
 }
 US_PER_S = 1_000_000
 # Why a grid point was dropped: its feature window, label window, or both
-# touch a gap. 0 means kept.
-DROP_REASONS = {0: "", 1: "feature", 2: "label", 3: "both"}
+# touch a gap; or (4) a row delivered late sits in its windows. 0 means kept.
+DROP_REASONS = {0: "", 1: "feature", 2: "label", 3: "both", 4: "late delivery"}
+LATE_CODE = 4
 
 
 @dataclass(frozen=True)
@@ -162,6 +163,17 @@ def mask_grid(
         feature |= f
         label |= lab
     return feature.astype(np.int8) + 2 * label.astype(np.int8)
+
+
+def drop_late(drop: np.ndarray, late: np.ndarray) -> np.ndarray:
+    """Return drop codes with late-flagged kept points dropped as late delivery.
+
+    A late row was stamped when it reached us, so its features are stale.
+    Shifting it back to exchange time would use data before we had it, so
+    the point is dropped instead. Points already dropped for a gap keep
+    their gap reason.
+    """
+    return np.where((drop == 0) & late, LATE_CODE, drop).astype(np.int8)
 
 
 def cross_check(known: list[Gap], found: list[Gap], start_us: int) -> list[str]:

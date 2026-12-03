@@ -9,7 +9,7 @@ horizons_s = [5, 30]
 min_feature_window_s = 60
 
 # Upstream delivery later than this (ts_local - ts_exchange) sets the grid's
-# late flag; those points are kept, so analyses can be rerun without them.
+# late flag, and late-flagged points are dropped (DECISIONS, 3 Dec).
 late_ms = 1000
 
 # Lookbacks longer than the floor go here (e.g. realised_vol_5m = 300), which
