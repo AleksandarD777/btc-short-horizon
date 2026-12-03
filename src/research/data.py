@@ -16,10 +16,12 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
+import numpy as np
 import pyarrow as pa
 import pyarrow.parquet as pq
 
 from collector.schemas import SCHEMAS
+from research.validation import refuse_holdout
 
 REPO_DIR = Path(__file__).resolve().parents[2]
 HOLDOUT_CONFIG = REPO_DIR / "config" / "holdout.toml"
@@ -154,3 +156,26 @@ def add_holdout_arg(parser: argparse.ArgumentParser) -> None:
         action="store_true",
         help="also load rows at or after the holdout cutoff (final evaluation only)",
     )
+
+
+def load_model_rows(
+    data_dir: Path, cutoff_us: int, horizons: list[int], columns: list[str]
+) -> dict:
+    """Return t, the targets and a feature matrix for the usable grid rows.
+
+    Usable: kept by the gap mask and every requested column present. Targets
+    can still be NaN at the end of the data; callers handle that per horizon.
+    Refuses a grid that reaches the holdout.
+    """
+    grid = pq.read_table(data_dir / "derived" / "grid_1s.parquet")
+    feats = pq.read_table(data_dir / "derived" / "features_1s.parquet")
+    t = grid["t"].to_numpy()
+    if not np.array_equal(t, feats["t"].to_numpy()):
+        raise SystemExit("grid and features are out of step; rebuild features")
+    refuse_holdout(t, cutoff_us)
+    x = np.column_stack([feats[c].to_numpy() for c in columns])
+    usable = grid["keep"].to_numpy() & np.isfinite(x).all(axis=1)
+    rows = {"t": t[usable], "x": x[usable], "n_grid": len(t)}
+    for h in horizons:
+        rows[h] = grid[f"y{h}"].to_numpy()[usable]
+    return rows

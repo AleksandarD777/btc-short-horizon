@@ -14,36 +14,17 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 import numpy as np
-import pyarrow.parquet as pq
 
 from research import plots
-from research.data import REPO_DIR, load_period
+from research.data import REPO_DIR, load_model_rows, load_period
 from research.features import FEATURES
 from research.gaps import us_label
 from research.metrics import all_metrics, directional_accuracy
 from research.models import fit_models
 from research.settings import label_window_s, load_research_config
-from research.validation import refuse_holdout, split, walk_forward_folds
+from research.validation import split, walk_forward_folds
 
 MODELS = ["zero", "naive perp beta", "ridge"]  # names as in fit_models
-
-
-def load_rows(data_dir: Path, cutoff_us: int, horizons: list[int]) -> dict:
-    """Return t, the targets and the feature matrix for usable grid rows."""
-    grid = pq.read_table(data_dir / "derived" / "grid_1s.parquet")
-    feats = pq.read_table(data_dir / "derived" / "features_1s.parquet")
-    t = grid["t"].to_numpy()
-    if not np.array_equal(t, feats["t"].to_numpy()):
-        raise SystemExit("grid and features are out of step; rebuild features")
-    refuse_holdout(t, cutoff_us)
-    x = np.column_stack([feats[f].to_numpy() for f in FEATURES])
-    # Usable: kept by the gap mask and every feature present. Targets can
-    # still be NaN at the end of the data; that is handled per horizon.
-    usable = grid["keep"].to_numpy() & np.isfinite(x).all(axis=1)
-    rows = {"t": t[usable], "x": x[usable], "n_grid": len(t)}
-    for h in horizons:
-        rows[h] = grid[f"y{h}"].to_numpy()[usable]
-    return rows
 
 
 def utc_day(t_us: np.ndarray) -> np.ndarray:
@@ -207,7 +188,7 @@ def main() -> int:
         raise SystemExit("purge shorter than the longest label window")
     gap_s = cfg["purge_s"] + cfg["embargo_s"]
 
-    rows = load_rows(data_dir, load_period().cutoff_us, horizons)
+    rows = load_model_rows(data_dir, load_period().cutoff_us, horizons, FEATURES)
     folds = walk_forward_folds(
         int(rows["t"][0]),
         int(rows["t"][-1]) + 1,
