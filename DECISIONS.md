@@ -279,3 +279,9 @@ Re-picking α inside each fold on a few hours was noisy (y5 jumped from 0.1 to 1
 ## 3 Dec: Delayed perp quotes are dropped, not shifted
 
 In busy markets Binance sent perp quotes up to 48 s late. Shifting them back by the delay would use books before we had them, which is lookahead. I drop grid points near late rows instead (1.1% so far) and report how many.
+
+---
+
+## 3 Dec: Trimmed the evaluation output
+
+The project felt messy, so I checked every report against the brief's required metrics first and kept all of those. I removed only what added noise: a second Newey–West lag (the hour-block band is the measure I trust), a CSV export tool from the first day, and four copies of the same fold setup. No result changed.
