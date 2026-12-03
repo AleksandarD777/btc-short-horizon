@@ -36,3 +36,17 @@ this window and must not be used. spot and um_public then dropped and
 reconnected (conn_id 2); um_market stayed up."""
 run_id_before = 1796220161240422
 run_id_after = 1796220161240422
+
+[[gaps]]
+start_us = 1796302961071080  # 2026-12-03 13:02:41.071 UTC: first row > 1 s late
+end_us = 1796303114171170    # 2026-12-03 13:05:14.171 UTC (153.1 s)
+streams = "all"
+reason = """Network stall: rows on every stream (spot and perp) were over 1 s late
+from 13:02:41.071, then all three connections hit keepalive ping timeouts
+(um_public 13:03:13, um_market 13:03:19, spot 13:03:42) and reconnected
+several times (um_public five times, spot twice). The gap ends at the first
+row of the last connection to settle (um_public conn_id 7, 13:05:14.171).
+Event-loop lag stayed at most 180 ms, so the collector was not stalled.
+Same process throughout."""
+run_id_before = 1796220161240422
+run_id_after = 1796220161240422
