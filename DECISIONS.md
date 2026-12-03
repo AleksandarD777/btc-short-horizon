@@ -267,3 +267,9 @@ Knowing I'm in the minute after a 5, 15 or 60 min boundary doesn't help predict 
 ## 3 Dec: Ridge α fixed at 1
 
 Choosing α on the last few hours of each training window picked heavy shrinkage in two folds by chance, and those folds did worse on test. With so many rows per feature the ridge hardly needs shrinkage, so I fix α at 1. It helps y5. The cost: y30 does slightly worse, and the y30 clock model now overfits.
+
+---
+
+## 3 Dec: One α per target and model
+
+Re-picking α inside each fold on a few hours was noisy (y5 jumped from 0.1 to 10,000). I now pick one α per target and model on the whole validation period. y5 needs almost no shrinkage; y30 needs a lot. The clock result holds at both ends of the range: it never helps direction. The validation period is also what I report on, so those numbers flatter a little; the holdout is the clean test.
