@@ -40,7 +40,7 @@ from research.settings import load_research_config, ridge_alpha
 from research.stats import block_bootstrap_ratio, compare_losses
 from research.validation import holdout_fold, split
 
-NW_LAGS = (5, 60)
+NW_LAG = 5  # Diebold-Mariano lag: y5 rows share up to 4 s of label
 N_BOOT = 1000
 SEED = 17
 MODELS = ["zero", "naive perp beta", "ridge"]
@@ -80,7 +80,7 @@ def clock_and_costs(inp, fold, cfg, alphas, theta, rng) -> dict:
             pooled["a"][m],
             pooled["b"][m],
             pooled["t"][m],
-            NW_LAGS,
+            NW_LAG,
             N_BOOT,
             rng,
         )
@@ -110,14 +110,14 @@ def size(rows, fold, cfg, alphas, rng) -> dict:
     near = after_boundary(pooled["t"])
     return {
         "all": compare_losses(
-            pooled["y"], pooled["a"], pooled["b"], pooled["t"], NW_LAGS, N_BOOT, rng
+            pooled["y"], pooled["a"], pooled["b"], pooled["t"], NW_LAG, N_BOOT, rng
         ),
         "near": compare_losses(
             pooled["y"][near],
             pooled["a"][near],
             pooled["b"][near],
             pooled["t"][near],
-            NW_LAGS,
+            NW_LAG,
             N_BOOT,
             rng,
         ),

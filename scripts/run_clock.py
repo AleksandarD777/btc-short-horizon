@@ -32,12 +32,9 @@ from research.metrics import all_metrics, rmse
 from research.models import walk_forward_pair
 from research.settings import load_research_config, ridge_alpha
 from research.stats import compare_losses
-from research.validation import walk_forward_folds
+from research.validation import folds_from_config
 
 NW_LAG = 5  # y5 rows share up to 4 s of label with their neighbours
-# Robustness: errors cluster within each 60 s window after a boundary, beyond
-# the label overlap, so also report a lag covering the whole window.
-NW_LAG_LONG = 60
 N_BOOT = 1000
 SEED = 11
 # Sensitivity: the same alpha for both models at both ends of the range.
@@ -52,7 +49,7 @@ def compare(pooled: dict, rows: np.ndarray, rng) -> dict:
         pooled["a"][rows],
         pooled["b"][rows],
         pooled["t"][rows],
-        (NW_LAG, NW_LAG_LONG),
+        NW_LAG,
         N_BOOT,
         rng,
     )
@@ -124,9 +121,8 @@ def ci(value: tuple[float, float, float], scale: float = 100, digits: int = 2) -
 
 
 def dm_cell(r: dict) -> str:
-    """Format the Diebold-Mariano t (p) at the short and the long lag."""
-    short, long = r["dm"], r["dm_long"]
-    return f"{short['t']:+.2f} ({short['p']:.3f}) / {long['t']:+.2f} ({long['p']:.3f})"
+    """Format the Diebold-Mariano t and p."""
+    return f"{r['dm']['t']:+.2f} ({r['dm']['p']:.3f})"
 
 
 def markdown(
@@ -146,9 +142,9 @@ def markdown(
         "on all test folds pooled (reports/alpha.md). Gain = R²_zero(ridge + clock) − R²_zero(ridge), in "
         "percentage points, with 95% bands resampling whole UTC hours. "
         f"Diebold–Mariano: t on the squared-error difference, Newey–West lag "
-        f"{NW_LAG} (label overlap) and {NW_LAG_LONG} (whole window after a "
-        "boundary); positive favours the clock. Where the two lags disagree, "
-        "the hour-block band is the one to trust. Preliminary: rerun at freeze.\n"
+        f"{NW_LAG} for the label overlap; positive favours the clock. Errors also "
+        "cluster within the minute after a boundary, which lag 5 does not cover, "
+        "so the hour-block band is the one to trust. Preliminary: rerun at freeze.\n"
     )
     for h, res in results.items():
         a_base, a_clock = res["alphas"]
@@ -158,7 +154,7 @@ def markdown(
         )
         out.append(
             "| rows | n | R²_zero ridge | R²_zero + clock | gain (pp) [95% CI] "
-            "| MSE cut (%) [95% CI] | DM t (p), lag 5 / 60 | IC ridge → + clock "
+            "| MSE cut (%) [95% CI] | DM t (p) | IC ridge → + clock "
             "| dir. acc. ridge → + clock |"
         )
         out.append("|---|---|---|---|---|---|---|---|---|")
@@ -171,7 +167,7 @@ def markdown(
                 f"| {b['dir_acc']:.3f} → {c['dir_acc']:.3f} |"
             )
         out.append("\n**Near boundaries, per fold**\n")
-        out.append("| fold | n | gain (pp) [95% CI] | DM t (p), lag 5 / 60 |")
+        out.append("| fold | n | gain (pp) [95% CI] | DM t (p) |")
         out.append("|---|---|---|---|")
         for r in res["per_fold"]:
             out.append(f"| {r['fold']} | {r['n']:,} | {ci(r['gain'])} | {dm_cell(r)} |")
@@ -209,7 +205,7 @@ def markdown(
         r = s[name]
         out.append(
             f"- MSE cut, {name} rows (n = {r['n']:,}): {ci(r['mse_cut'])} %, "
-            f"DM t lag 5 / 60 {dm_cell(r)}."
+            f"DM t {dm_cell(r)}."
         )
     out.append(
         "- Flag coefficient (bp of |y5| when the flag is on), per fold: "
@@ -242,20 +238,12 @@ def main() -> int:
     cfg = config["validation"]
     horizons = config["horizons_s"]
     thetas = {h: config["theta_bp"][str(h)] for h in horizons}
-    gap_s = cfg["purge_s"] + cfg["embargo_s"]
     rng = np.random.default_rng(SEED)
 
     rows = load_model_rows(
         data_dir, load_period().cutoff_us, horizons, FEATURES + VOL_FEATURES
     )
-    folds = walk_forward_folds(
-        int(rows["t"][0]),
-        int(rows["t"][-1]) + 1,
-        cfg["min_train_h"] * 3600,
-        cfg["test_fold_h"] * 3600,
-        cfg["min_test_h"] * 3600,
-        gap_s,
-    )
+    folds = folds_from_config(rows["t"], cfg)
 
     def alphas(target: str) -> tuple[float, float]:
         return ridge_alpha(config, target, "base"), ridge_alpha(config, target, "clock")
