@@ -29,3 +29,18 @@ froze for 6 minutes.
 - **Follow-up:** treated as a one-off (the other user no longer uses the VPS much).
   My research jobs still run capped at 6 GB and chunked (CLAUDE.md). No
   earlyoom or OOM-score change; the VPS now has 16 GB swap, set up outside this project.
+
+## 3 Dec: upstream delays and a disconnect burst
+
+- **Perp bookTicker delays (Binance side):** in busy markets Binance delivered
+  perp bookTicker late while depth on the same socket stayed on time:
+  09:37–09:44 (worst 26 s), 09:51–10:06 (48 s), 12:09–12:21 (31 s) UTC, plus
+  shorter ones on 1 Dec 23:06 (7 s), 2 Dec 11:55 (8 s) and 3 Dec 05:29 / 05:50
+  (≤ 5 s), and ~30 blips under 5 s. Event-loop lag stayed normal.
+- **Disconnect burst, 13:03:13–13:05:14 UTC:** all three connections hit
+  "keepalive ping timeout" and reconnected several times (um_public five times).
+  Rows up to 32 s late on every stream just before. Loop lag stayed ≤ 180 ms,
+  so the process was not stalled; the network path was. No data loss beyond the
+  seams, which the gap mask drops.
+- **Handling:** grid points with a row > 1 s late in their windows are dropped
+  (DECISIONS, 3 Dec); seams are dropped as before.

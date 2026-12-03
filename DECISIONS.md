@@ -273,3 +273,9 @@ Choosing α on the last few hours of each training window picked heavy shrinkage
 ## 3 Dec: One α per target and model
 
 Re-picking α inside each fold on a few hours was noisy (y5 jumped from 0.1 to 10,000). I now pick one α per target and model on the whole validation period. y5 needs almost no shrinkage; y30 needs a lot. The clock result holds at both ends of the range: it never helps direction. The validation period is also what I report on, so those numbers flatter a little; the holdout is the clean test.
+
+---
+
+## 3 Dec: Delayed perp quotes are dropped, not shifted
+
+In busy markets Binance sent perp quotes up to 48 s late. Shifting them back by the delay would use books before we had them, which is lookahead. I drop grid points near late rows instead (1.1% so far) and report how many.
