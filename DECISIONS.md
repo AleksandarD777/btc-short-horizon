@@ -249,3 +249,9 @@ Two fixes: the :30 placebo sits 20–30 s after a minute burst, so it made every
 ## 2 Dec: Baseline setup
 
 Walk-forward with a 12 h first training stretch and 6 h test folds (a last fold under 2 h is dropped); 90 s gap = 30 s purge + 60 s embargo. α from an inner time split (last 20% of training, same gap), grid 0.1–10⁶. Directional accuracy counts a forecast of exactly 0 as a coin flip, so every model is scored on the same rows. Naive benchmark: in-fold beta on last-1 s perp return, no intercept.
+
+---
+
+## 3 Dec: Feature decile check
+
+I added the decile plot after the baseline, as a check: it confirmed every feature's direction, so no model changes. It should have come before the baseline; that was my mistake. Added to "another week": nonlinear transforms for tail-only features (1 s returns, 1 s trade imbalance, basis).
