@@ -1,6 +1,6 @@
 ## Baseline (walk-forward, pre-holdout)
 
-94,206 usable grid points of 94,841 (kept by the gap mask, all features present), 01 Dec 20:01:42 UTC to 02 Dec 22:21:22 UTC. Expanding window: first test fold after 12 h, test folds of 6 h, gap 30 s purge + 60 s embargo. Ridge on 14 standardised features; scaler, winsor bounds (0.1% / 99.9%) and beta fitted in each fold; ridge alpha fixed at 1. Metrics on raw y, out of sample only. Preliminary: rerun at freeze.
+94,206 usable grid points of 94,841 (kept by the gap mask, all features present), 01 Dec 20:01:42 UTC to 02 Dec 22:21:22 UTC. Expanding window: first test fold after 12 h, test folds of 6 h, gap 30 s purge + 60 s embargo. Ridge on 14 standardised features; scaler, winsor bounds (0.1% / 99.9%) and beta fitted in each fold; one ridge alpha per horizon (reports/alpha.md): y5 0.1, y30 10000. Metrics on raw y, out of sample only. Preliminary: rerun at freeze.
 
 | fold | train until | test from | test to |
 |---|---|---|---|
@@ -75,7 +75,7 @@
 |---|---|---|---|---|---|---|---|
 | all | zero | 50,976 | 0.0000 | - | - | - (23,864) | 4.562 |
 | all | naive perp beta | 50,976 | 0.0011 | 0.043 | 0.070 | 0.531 (23,864) | 4.560 |
-| all | ridge | 50,976 | 0.0099 | 0.105 | 0.129 | 0.576 (23,864) | 4.540 |
+| all | ridge | 50,976 | 0.0105 | 0.105 | 0.128 | 0.576 (23,864) | 4.538 |
 
 **Per fold**
 
@@ -83,13 +83,13 @@
 |---|---|---|---|---|---|---|---|
 | 0 | zero | 21,600 | 0.0000 | - | - | - (8,790) | 3.769 |
 | 0 | naive perp beta | 21,600 | 0.0013 | 0.046 | 0.079 | 0.536 (8,790) | 3.767 |
-| 0 | ridge | 21,600 | 0.0195 | 0.147 | 0.160 | 0.597 (8,790) | 3.732 |
+| 0 | ridge | 21,600 | 0.0204 | 0.152 | 0.163 | 0.597 (8,790) | 3.730 |
 | 1 | zero | 21,025 | 0.0000 | - | - | - (11,238) | 5.318 |
 | 1 | naive perp beta | 21,025 | 0.0004 | 0.037 | 0.055 | 0.525 (11,238) | 5.317 |
-| 1 | ridge | 21,025 | 0.0032 | 0.078 | 0.097 | 0.553 (11,238) | 5.309 |
+| 1 | ridge | 21,025 | 0.0038 | 0.077 | 0.095 | 0.553 (11,238) | 5.308 |
 | 2 | zero | 8,351 | 0.0000 | - | - | - (3,836) | 4.372 |
 | 2 | naive perp beta | 8,351 | 0.0036 | 0.059 | 0.092 | 0.535 (3,836) | 4.364 |
-| 2 | ridge | 8,351 | 0.0162 | 0.121 | 0.151 | 0.594 (3,836) | 4.336 |
+| 2 | ridge | 8,351 | 0.0168 | 0.123 | 0.152 | 0.592 (3,836) | 4.335 |
 
 **Per day**
 
@@ -97,34 +97,34 @@
 |---|---|---|---|---|---|---|---|
 | 02 Dec | zero | 50,976 | 0.0000 | - | - | - (23,864) | 4.562 |
 | 02 Dec | naive perp beta | 50,976 | 0.0011 | 0.043 | 0.070 | 0.531 (23,864) | 4.560 |
-| 02 Dec | ridge | 50,976 | 0.0099 | 0.105 | 0.129 | 0.576 (23,864) | 4.540 |
+| 02 Dec | ridge | 50,976 | 0.0105 | 0.105 | 0.128 | 0.576 (23,864) | 4.538 |
 
 **Directional accuracy by θ (pooled)**
 
 | model | θ=1 bp | θ=2 bp | θ=2.5 bp | θ=3 bp | θ=5 bp |
 |---|---|---|---|---|---|
 | naive perp beta | 0.523 (38,906) | 0.528 (28,221) | 0.531 (23,864) | 0.533 (20,046) | 0.534 (9,753) |
-| ridge | 0.561 (38,906) | 0.572 (28,221) | 0.576 (23,864) | 0.576 (20,046) | 0.578 (9,753) |
+| ridge | 0.562 (38,906) | 0.572 (28,221) | 0.576 (23,864) | 0.577 (20,046) | 0.579 (9,753) |
 
 **Ridge per fold: naive beta, standardised coefficients**
 
 | feature | fold 0 | fold 1 | fold 2 |
 |---|---|---|---|
 | naive beta | 0.452 | 0.410 | 0.345 |
-| spot_imbalance | +0.448 | +0.381 | +0.318 |
-| perp_imbalance | +0.255 | +0.244 | +0.274 |
-| spot_ofi_1s | +0.043 | +0.065 | +0.062 |
-| spot_ofi_5s | -0.118 | -0.037 | -0.038 |
-| perp_ofi_1s | -0.035 | -0.019 | -0.029 |
-| perp_ofi_5s | +0.202 | +0.224 | +0.233 |
-| spot_trade_imb_1s | +0.015 | +0.017 | +0.006 |
-| spot_trade_imb_5s | +0.012 | +0.022 | +0.020 |
-| perp_trade_imb_1s | +0.027 | +0.045 | +0.041 |
-| perp_trade_imb_5s | +0.113 | +0.103 | +0.069 |
-| spot_ret_1s | -0.061 | -0.117 | -0.158 |
-| spot_ret_1_5s | -0.050 | -0.111 | -0.133 |
-| perp_ret_1s | -0.003 | -0.011 | +0.046 |
-| basis_bp | +0.051 | +0.073 | +0.030 |
+| spot_imbalance | +0.339 | +0.328 | +0.293 |
+| perp_imbalance | +0.242 | +0.232 | +0.255 |
+| spot_ofi_1s | +0.016 | +0.033 | +0.032 |
+| spot_ofi_5s | -0.016 | +0.007 | -0.005 |
+| perp_ofi_1s | +0.015 | +0.023 | +0.023 |
+| perp_ofi_5s | +0.097 | +0.133 | +0.142 |
+| spot_trade_imb_1s | +0.008 | +0.010 | +0.004 |
+| spot_trade_imb_5s | +0.014 | +0.013 | +0.010 |
+| perp_trade_imb_1s | +0.027 | +0.038 | +0.037 |
+| perp_trade_imb_5s | +0.080 | +0.074 | +0.047 |
+| spot_ret_1s | -0.030 | -0.065 | -0.089 |
+| spot_ret_1_5s | -0.013 | -0.047 | -0.068 |
+| perp_ret_1s | +0.001 | -0.012 | +0.009 |
+| basis_bp | +0.080 | +0.082 | +0.042 |
 
 ![Baseline per fold](reports/figures/baseline_folds.png)
 

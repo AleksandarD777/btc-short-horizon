@@ -8,14 +8,14 @@ Rule: trade the sign of the forecast when |forecast| > θ, hold for the horizon.
 - Cost is the whole round trip (spread crossed twice plus fees), in bp of the mid, the same for every trade; no market impact.
 - Every test second with |forecast| > θ is one trade of one unit. Trades overlap (a new one can start every second while older ones are open); there is no position or capital limit.
 - Gross PnL per trade = sign(forecast) × y_h, the log mid return in bp.
-- Out-of-sample test folds only, pre-holdout; ridge refitted in each fold exactly as in the baseline. θ fixed from config, not tuned on this curve.
+- Out-of-sample test folds only, pre-holdout; ridge refitted in each fold exactly as in the baseline, with the alphas from reports/alpha.md. θ fixed from config, not tuned on this curve.
 
 | horizon | θ (bp) | model | trades | trades per test hour | hit rate | break-even round-trip cost (bp) [95% CI, hour blocks] |
 |---|---|---|---|---|---|---|
-| y5 | 1 | ridge | 141 of 51,001 | 9 | 0.766 | 1.390 [0.504, 2.184] |
+| y5 | 1 | ridge | 142 of 51,001 | 9 | 0.761 | 1.380 [0.496, 2.180] |
 | y5 | 1 | ridge + clock | 211 of 51,001 | 14 | 0.711 | 0.978 [0.291, 1.726] |
-| y30 | 2.5 | ridge | 15 of 50,976 | 1 | 0.333 | -2.157 [-3.957, 2.170] |
-| y30 | 2.5 | ridge + clock | 35 of 50,976 | 2 | 0.429 | -1.535 [-3.855, 1.317] |
+| y30 | 2.5 | ridge | 11 of 50,976 | 1 | 0.091 | -4.217 [-6.335, 1.465] |
+| y30 | 2.5 | ridge + clock | 5 of 50,976 | 0 | 0.400 | 0.176 [-6.585, 8.835] |
 
 The net curve is a straight line, mean gross per trade minus the cost, so the break-even cost is the mean gross PnL per trade.
 
