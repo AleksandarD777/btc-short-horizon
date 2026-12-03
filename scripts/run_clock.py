@@ -24,7 +24,7 @@ from research.clock import (
     boundary_kind,
     model_inputs,
 )
-from research.data import REPO_DIR, US_PER_HOUR, load_model_rows, load_period
+from research.data import REPORTS_DIR, US_PER_HOUR, load_model_rows, load_period
 from research.features import FEATURES, VOL_FEATURES
 from research.gaps import us_label
 from research.metrics import all_metrics, rmse
@@ -298,10 +298,10 @@ def main() -> int:
     }
     units = ["percentage points"] * len(results) + ["% of baseline MSE"]
     plots.clock_gain(panels, units).savefig(
-        REPO_DIR / "reports" / "figures" / "clock_gain.png", dpi=110
+        REPORTS_DIR / "figures" / "clock_gain.png", dpi=110
     )
     text = markdown(results, sizes, sens, rows, folds, cfg, thetas)
-    (REPO_DIR / "reports" / "clock.md").write_text(text, encoding="utf-8")
+    (REPORTS_DIR / "clock.md").write_text(text, encoding="utf-8")
     print(text)
     return 0
 

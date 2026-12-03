@@ -20,12 +20,14 @@ import pyarrow.compute as pc
 
 from research import plots
 from research.data import (
-    REPO_DIR,
+    REPORTS_DIR,
     US_PER_HOUR,
     add_holdout_arg,
+    add_window_args,
     iter_hours,
     load_period,
     read_window,
+    window_from_args,
 )
 from research.gaps import (
     CONNECTION_STREAMS,
@@ -49,8 +51,7 @@ from research.quality import (
     spread_counts,
 )
 
-REPORT_DIR = REPO_DIR / "reports"
-FIGURE_DIR = REPORT_DIR / "figures"
+FIGURE_DIR = REPORTS_DIR / "figures"
 # Stop a little before "now" so the collector's newest flush is complete.
 SETTLE_S = 120
 STREAMS = [
@@ -450,14 +451,12 @@ def main() -> int:
     """Build the report; return the exit code."""
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     add_holdout_arg(parser)
+    add_window_args(parser)
     args = parser.parse_args()
     data_dir = Path(os.environ["DATA_DIR"]).expanduser()
 
     period = load_period()
-    start_us = period.start_us
-    end_us = int((time.time() - SETTLE_S) * 1e6)
-    if not args.holdout:
-        end_us = min(end_us, period.cutoff_us)
+    start_us, end_us = window_from_args(args, period, int(time.time() * 1e6), SETTLE_S)
     known = load_known_gaps()
 
     results = scan_streams(data_dir, start_us, end_us, known, args.holdout)
@@ -483,8 +482,8 @@ def main() -> int:
     ).savefig(FIGURE_DIR / "loop_lag.png", dpi=110)
 
     markdown = build_markdown(period, start_us, end_us, results, gaps, checks, events)
-    (REPORT_DIR / "data_quality.md").write_text(markdown, encoding="utf-8")
-    print(f"Wrote {REPORT_DIR / 'data_quality.md'} and 3 figures")
+    (REPORTS_DIR / "data_quality.md").write_text(markdown, encoding="utf-8")
+    print(f"Wrote {REPORTS_DIR / 'data_quality.md'} and 3 figures")
     return 0
 
 

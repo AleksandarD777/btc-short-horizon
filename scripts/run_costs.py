@@ -17,7 +17,7 @@ import numpy as np
 from research import plots
 from research.clock import model_inputs
 from research.costs import net_per_trade, trade_gross_bp
-from research.data import REPO_DIR, US_PER_HOUR, load_model_rows, load_period
+from research.data import REPORTS_DIR, US_PER_HOUR, load_model_rows, load_period
 from research.features import FEATURES, VOL_FEATURES
 from research.gaps import us_label
 from research.models import walk_forward_pair
@@ -150,10 +150,10 @@ def main() -> int:
         for h, res in results.items()
     }
     plots.cost_curve(COSTS_BP, curves).savefig(
-        REPO_DIR / "reports" / "figures" / "cost_curve.png", dpi=110
+        REPORTS_DIR / "figures" / "cost_curve.png", dpi=110
     )
     text = markdown(results, rows, folds, thetas)
-    (REPO_DIR / "reports" / "costs.md").write_text(text, encoding="utf-8")
+    (REPORTS_DIR / "costs.md").write_text(text, encoding="utf-8")
     print(text)
     return 0
 

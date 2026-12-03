@@ -11,7 +11,6 @@ import argparse
 import os
 import sys
 import time
-from datetime import datetime
 from pathlib import Path
 
 import numpy as np
@@ -20,11 +19,12 @@ import pyarrow.compute as pc
 import pyarrow.parquet as pq
 
 from research.data import (
-    REPO_DIR,
+    REPORTS_DIR,
     add_holdout_arg,
-    datetime_to_us,
+    add_window_args,
     iter_hours,
     load_period,
+    window_from_args,
 )
 from research.gaps import (
     CONNECTION_STREAMS,
@@ -179,11 +179,7 @@ def main() -> int:
     """Build the grid; return the exit code."""
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     add_holdout_arg(parser)
-    parser.add_argument(
-        "--end",
-        help="build up to this UTC time (ISO, e.g. 2026-12-02T22:21:23Z) "
-        "instead of now, to rebuild an earlier grid exactly",
-    )
+    add_window_args(parser)  # e.g. --end to rebuild an earlier grid exactly
     args = parser.parse_args()
     data_dir = Path(os.environ["DATA_DIR"]).expanduser()
 
@@ -193,12 +189,7 @@ def main() -> int:
     check_lookbacks(config.get("feature_lookback_s", {}), window_f)
 
     period = load_period()
-    start_us = period.start_us
-    end_us = min(int((time.time() - SETTLE_S) * 1e6), period.stop_us)
-    if args.end:
-        end_us = min(end_us, datetime_to_us(datetime.fromisoformat(args.end)))
-    if not args.holdout:
-        end_us = min(end_us, period.cutoff_us)
+    start_us, end_us = window_from_args(args, period, int(time.time() * 1e6), SETTLE_S)
 
     grid_ts, mid, spot_segments = build_mid(data_dir, start_us, end_us, args.holdout)
     print(f"  built m(t) for {len(grid_ts):,} grid points", flush=True)
@@ -228,7 +219,7 @@ def main() -> int:
 
     markdown = summary_markdown(grid_ts, drop, late, y, gaps, window_f, window_l)
     if not args.holdout:
-        (REPO_DIR / "reports" / "grid_mask.md").write_text(markdown, encoding="utf-8")
+        (REPORTS_DIR / "grid_mask.md").write_text(markdown, encoding="utf-8")
     print(markdown)
     print(f"Wrote {out_dir / name}")
     return 0

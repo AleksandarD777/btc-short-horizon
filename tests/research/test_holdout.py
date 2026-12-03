@@ -8,11 +8,13 @@ from research.data import (
     US_PER_HOUR,
     Period,
     add_holdout_arg,
+    add_window_args,
     hour_dir,
     iter_hours,
     load_period,
     read_window,
     us_to_datetime,
+    window_from_args,
 )
 
 HOUR_0 = 1_796_000_000 * 1_000_000 // US_PER_HOUR * US_PER_HOUR  # an hour start
@@ -118,3 +120,19 @@ def test_real_config_is_last_20_percent():
     assert us_to_datetime(period.cutoff_us) - us_to_datetime(
         period.start_us
     ) > timedelta(hours=80)
+
+
+def test_window_args_narrow_the_period_but_never_pass_the_cutoff():
+    parser = argparse.ArgumentParser()
+    add_holdout_arg(parser)
+    add_window_args(parser)
+    start = us_to_datetime(PERIOD.start_us + US_PER_HOUR).isoformat()
+    late_end = us_to_datetime(PERIOD.stop_us).isoformat()
+    now = PERIOD.stop_us + US_PER_HOUR
+    args = parser.parse_args(["--start", start, "--end", late_end])
+    s, e = window_from_args(args, PERIOD, now, settle_s=0)
+    assert s == PERIOD.start_us + US_PER_HOUR
+    assert e == PERIOD.cutoff_us  # --end past the cutoff is clipped
+    args = parser.parse_args(["--end", late_end, "--holdout"])
+    s, e = window_from_args(args, PERIOD, now, settle_s=0)
+    assert (s, e) == (PERIOD.start_us, PERIOD.stop_us)

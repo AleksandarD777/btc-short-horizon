@@ -16,7 +16,7 @@ from pathlib import Path
 import numpy as np
 
 from research import plots
-from research.data import REPO_DIR, load_model_rows, load_period
+from research.data import REPORTS_DIR, load_model_rows, load_period
 from research.features import FEATURES
 from research.gaps import us_label
 from research.metrics import all_metrics, directional_accuracy
@@ -202,9 +202,9 @@ def main() -> int:
     fig = plots.baseline_folds(
         {h: r["per_fold"] for h, r in results.items()}, MODELS[1:]
     )
-    fig.savefig(REPO_DIR / "reports" / "figures" / "baseline_folds.png", dpi=110)
+    fig.savefig(REPORTS_DIR / "figures" / "baseline_folds.png", dpi=110)
     text = markdown(results, folds, rows, cfg, thetas, alphas)
-    (REPO_DIR / "reports" / "baseline.md").write_text(text, encoding="utf-8")
+    (REPORTS_DIR / "baseline.md").write_text(text, encoding="utf-8")
     print(text)
     return 0
 

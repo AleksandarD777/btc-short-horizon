@@ -12,6 +12,7 @@ test. Prints the [ridge_alpha] block to paste into config/research.toml and
 writes reports/alpha.md.
 """
 
+import argparse
 import os
 import sys
 from pathlib import Path
@@ -19,10 +20,10 @@ from pathlib import Path
 import numpy as np
 
 from research.clock import TARGETS, model_inputs
-from research.data import REPO_DIR, load_model_rows, load_period
+from research.data import REPORTS_DIR, load_model_rows, load_period
 from research.features import FEATURES, VOL_FEATURES
 from research.models import walk_forward_pair
-from research.settings import load_research_config
+from research.settings import load_research_config, ridge_alpha
 from research.validation import walk_forward_folds
 
 MODELS = {"a": "base", "b": "clock"}
@@ -75,6 +76,13 @@ def markdown(curves: dict, chosen: dict, cfg: dict, n_folds: int) -> str:
 
 def main() -> int:
     """Pick the alphas; return the exit code."""
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument(
+        "--check",
+        action="store_true",
+        help="exit with an error if the chosen alphas differ from the config",
+    )
+    args = parser.parse_args()
     data_dir = Path(os.environ["DATA_DIR"]).expanduser()
     config = load_research_config()
     cfg = config["validation"]
@@ -98,13 +106,25 @@ def main() -> int:
         }
         print(f"  {target} done", flush=True)
     text = markdown(curves, chosen, cfg, len(folds))
-    (REPO_DIR / "reports" / "alpha.md").write_text(text, encoding="utf-8")
+    (REPORTS_DIR / "alpha.md").write_text(text, encoding="utf-8")
     print(text)
     print("[ridge_alpha]")
     for target, by_model in chosen.items():
         print(
             f"{target} = {{ base = {by_model['base']:g}, clock = {by_model['clock']:g} }}"
         )
+    differ = [
+        f"{target} {model}: config {ridge_alpha(config, target, model):g}, "
+        f"chosen {alpha:g}"
+        for target, by_model in chosen.items()
+        for model, alpha in by_model.items()
+        if alpha != ridge_alpha(config, target, model)
+    ]
+    if differ:
+        print(
+            "Chosen alphas differ from config/research.toml:\n  " + "\n  ".join(differ)
+        )
+        return 1 if args.check else 0
     return 0
 
 

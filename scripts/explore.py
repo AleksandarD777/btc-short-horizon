@@ -18,7 +18,7 @@ import pyarrow as pa
 import pyarrow.parquet as pq
 
 from research import plots
-from research.data import REPO_DIR, US_PER_HOUR, load_period
+from research.data import REPORTS_DIR, US_PER_HOUR, load_period
 from research.explore import (
     CLASSES,
     QUANTILES,
@@ -39,7 +39,7 @@ from research.explore import (
 from research.features import FEATURES
 from research.gaps import us_label
 
-FIGURE_DIR = REPO_DIR / "reports" / "figures"
+FIGURE_DIR = REPORTS_DIR / "figures"
 HORIZONS_S = [5, 30]
 THETAS_BP = {5: [0.25, 0.5, 1.0, 1.5, 2.0, 3.0], 30: [0.5, 1.0, 2.0, 2.5, 3.0, 5.0]}
 MAX_ACF_LAG_S = 60
@@ -436,7 +436,7 @@ def main() -> int:
     text = markdown(
         target_stats, shares, acfs, lags_ms, ccf, h1_rows, deciles, period_text
     )
-    (REPO_DIR / "reports" / "exploration.md").write_text(text, encoding="utf-8")
+    (REPORTS_DIR / "exploration.md").write_text(text, encoding="utf-8")
     print(text)
     return 0
 

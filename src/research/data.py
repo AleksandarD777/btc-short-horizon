@@ -10,6 +10,7 @@ ages, row counts, depth-chain breaks) and never look at prices or targets.
 """
 
 import argparse
+import os
 import tomllib
 from collections.abc import Iterator
 from dataclasses import dataclass
@@ -25,6 +26,10 @@ from research.validation import refuse_holdout
 
 REPO_DIR = Path(__file__).resolve().parents[2]
 HOLDOUT_CONFIG = REPO_DIR / "config" / "holdout.toml"
+# Where scripts write reports and figures. The pipeline points this elsewhere
+# when it runs on the 10-minute raw sample, so the committed reports (from
+# the full data) are not overwritten.
+REPORTS_DIR = Path(os.environ.get("REPORTS_DIR", REPO_DIR / "reports"))
 EPOCH = datetime(1970, 1, 1, tzinfo=UTC)
 US_PER_HOUR = 3_600_000_000
 
@@ -179,3 +184,22 @@ def load_model_rows(
     for h in horizons:
         rows[h] = grid[f"y{h}"].to_numpy()[usable]
     return rows
+
+
+def add_window_args(parser: argparse.ArgumentParser) -> None:
+    """Add --start / --end (ISO UTC) to limit a build to part of the period."""
+    parser.add_argument("--start", help="first UTC time, e.g. 2026-12-02T07:55:00Z")
+    parser.add_argument("--end", help="end UTC time (exclusive), same format")
+
+
+def window_from_args(args, period: Period, now_us: int, settle_s: int):
+    """Return (start_us, end_us) for a build: the whole period up to now - settle,
+    narrowed by --start / --end, and never past the cutoff unless --holdout.
+    """
+    start_us = period.start_us
+    end_us = min(now_us - settle_s * 1_000_000, period.stop_us)
+    if args.start:
+        start_us = max(start_us, datetime_to_us(datetime.fromisoformat(args.start)))
+    if args.end:
+        end_us = min(end_us, datetime_to_us(datetime.fromisoformat(args.end)))
+    return start_us, allowed_end_us(end_us, period, args.holdout)
