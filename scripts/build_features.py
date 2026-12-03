@@ -5,8 +5,11 @@
 
 Needs $DATA_DIR/derived/grid_1s.parquet (build_grid.py). Writes
 $DATA_DIR/derived/features_1s.parquet, one row per grid point, same order.
+With --holdout (final evaluation only) it uses grid_1s_with_holdout.parquet
+and writes features_1s_with_holdout.parquet.
 """
 
+import argparse
 import os
 import sys
 from pathlib import Path
@@ -15,7 +18,7 @@ import numpy as np
 import pyarrow as pa
 import pyarrow.parquet as pq
 
-from research.data import US_PER_HOUR, iter_hours, load_period
+from research.data import US_PER_HOUR, add_holdout_arg, iter_hours, load_period
 from research.features import (
     FEATURE_LOOKBACK_S,
     FEATURES,
@@ -35,7 +38,7 @@ from research.settings import check_lookbacks, feature_window_s, load_research_c
 BOOK_COLUMNS = ["bid_px", "bid_qty", "ask_px", "ask_qty"]
 
 
-def book_features(data_dir: Path, venue: str, grid_ts: np.ndarray):
+def book_features(data_dir: Path, venue: str, grid_ts: np.ndarray, holdout: bool):
     """Return as-of mid and imbalance, and OFI per grid second, for one venue."""
     n = len(grid_ts)
     grid0 = int(grid_ts[0])
@@ -50,6 +53,7 @@ def book_features(data_dir: Path, venue: str, grid_ts: np.ndarray):
         grid0 - US_PER_HOUR,
         int(grid_ts[-1]) + 1,
         BOOK_COLUMNS,
+        holdout=holdout,
     ):
         if rows.num_rows == 0:
             continue
@@ -72,7 +76,7 @@ def book_features(data_dir: Path, venue: str, grid_ts: np.ndarray):
     return mid, imbalance, ofi
 
 
-def trade_flow(data_dir: Path, venue: str, grid_ts: np.ndarray):
+def trade_flow(data_dir: Path, venue: str, grid_ts: np.ndarray, holdout: bool):
     """Return taker buy minus sell volume, and trade count, per grid second."""
     n = len(grid_ts)
     flow = np.zeros(n)
@@ -84,6 +88,7 @@ def trade_flow(data_dir: Path, venue: str, grid_ts: np.ndarray):
         int(grid_ts[0]) - US_PER_HOUR,
         int(grid_ts[-1]) + 1,
         ["qty", "is_buyer_maker"],
+        holdout=holdout,
     ):
         # The buyer is the taker when the buyer is not the maker.
         sign = np.where(rows["is_buyer_maker"].to_numpy(), -1.0, 1.0)
@@ -97,6 +102,10 @@ def trade_flow(data_dir: Path, venue: str, grid_ts: np.ndarray):
 
 def main() -> int:
     """Build the features; return the exit code."""
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    add_holdout_arg(parser)
+    args = parser.parse_args()
+    suffix = "_with_holdout" if args.holdout else ""
     data_dir = Path(os.environ["DATA_DIR"]).expanduser()
     config = load_research_config()
     # A feature looking back further than the mask window would read across
@@ -105,16 +114,19 @@ def main() -> int:
         FEATURE_LOOKBACK_S | VOL_FEATURE_LOOKBACK_S, feature_window_s(config)
     )
 
-    grid = pq.read_table(data_dir / "derived" / "grid_1s.parquet", columns=["t", "mid"])
+    grid = pq.read_table(
+        data_dir / "derived" / f"grid_1s{suffix}.parquet", columns=["t", "mid"]
+    )
     grid_ts = grid["t"].to_numpy()
-    if grid_ts.max() >= load_period().cutoff_us:
+    if not args.holdout and grid_ts.max() >= load_period().cutoff_us:
         raise SystemExit("grid_1s.parquet reaches the holdout cutoff; rebuild it")
     spot_mid = grid["mid"].to_numpy()
 
-    _, spot_imb, spot_ofi = book_features(data_dir, "binance_spot", grid_ts)
-    perp_mid, perp_imb, perp_ofi = book_features(data_dir, "binance_um", grid_ts)
-    spot_flow, spot_trades = trade_flow(data_dir, "binance_spot", grid_ts)
-    perp_flow, _ = trade_flow(data_dir, "binance_um", grid_ts)
+    h = args.holdout
+    _, spot_imb, spot_ofi = book_features(data_dir, "binance_spot", grid_ts, h)
+    perp_mid, perp_imb, perp_ofi = book_features(data_dir, "binance_um", grid_ts, h)
+    spot_flow, spot_trades = trade_flow(data_dir, "binance_spot", grid_ts, h)
+    perp_flow, _ = trade_flow(data_dir, "binance_um", grid_ts, h)
 
     columns = {
         "t": grid_ts,
@@ -138,7 +150,7 @@ def main() -> int:
     assert list(columns)[1:] == FEATURES + VOL_FEATURES, (
         "feature list and columns differ"
     )
-    out = data_dir / "derived" / "features_1s.parquet"
+    out = data_dir / "derived" / f"features_1s{suffix}.parquet"
     pq.write_table(pa.table(columns), out, compression="zstd")
     for name in FEATURES + VOL_FEATURES:
         values = columns[name]

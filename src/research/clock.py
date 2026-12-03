@@ -64,3 +64,20 @@ def model_inputs(rows: dict, target: str) -> dict:
     x_b = add_clock(x_a, flag, columns)
     beta_column = FEATURES.index("perp_ret_1s")
     return {"t": t, "y": y, "a": x_a, "b": x_b, "beta_column": beta_column}
+
+
+NEAR = "near (≤60 s after 5/15/60 min)"
+
+
+def regimes(t_us: np.ndarray) -> dict[str, np.ndarray]:
+    """Return the row masks results are split by: near boundaries, by kind, away."""
+    near = after_boundary(t_us)
+    kind = boundary_kind(t_us)
+    return {
+        NEAR: near,
+        "  after hourly": near & (kind == "hourly"),
+        "  after 15 min": near & (kind == "15 min"),
+        "  after 5 min": near & (kind == "5 min"),
+        "away": ~near,
+        "all": np.ones(len(t_us), dtype=bool),
+    }

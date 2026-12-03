@@ -164,20 +164,27 @@ def add_holdout_arg(parser: argparse.ArgumentParser) -> None:
 
 
 def load_model_rows(
-    data_dir: Path, cutoff_us: int, horizons: list[int], columns: list[str]
+    data_dir: Path,
+    cutoff_us: int,
+    horizons: list[int],
+    columns: list[str],
+    holdout: bool = False,
 ) -> dict:
     """Return t, the targets and a feature matrix for the usable grid rows.
 
     Usable: kept by the gap mask and every requested column present. Targets
     can still be NaN at the end of the data; callers handle that per horizon.
-    Refuses a grid that reaches the holdout.
+    Refuses a grid that reaches the holdout, unless holdout=True: then it reads
+    the _with_holdout files (final evaluation only).
     """
-    grid = pq.read_table(data_dir / "derived" / "grid_1s.parquet")
-    feats = pq.read_table(data_dir / "derived" / "features_1s.parquet")
+    suffix = "_with_holdout" if holdout else ""
+    grid = pq.read_table(data_dir / "derived" / f"grid_1s{suffix}.parquet")
+    feats = pq.read_table(data_dir / "derived" / f"features_1s{suffix}.parquet")
     t = grid["t"].to_numpy()
     if not np.array_equal(t, feats["t"].to_numpy()):
         raise SystemExit("grid and features are out of step; rebuild features")
-    refuse_holdout(t, cutoff_us)
+    if not holdout:
+        refuse_holdout(t, cutoff_us)
     x = np.column_stack([feats[c].to_numpy() for c in columns])
     usable = grid["keep"].to_numpy() & np.isfinite(x).all(axis=1)
     rows = {"t": t[usable], "x": x[usable], "n_grid": len(t)}

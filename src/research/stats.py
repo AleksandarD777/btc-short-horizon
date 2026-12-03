@@ -54,3 +54,24 @@ def block_bootstrap_ratio(
     draws = (weights @ num) / (weights @ den)
     lo, hi = np.percentile(draws, [2.5, 97.5])
     return float(num.sum() / den.sum()), float(lo), float(hi)
+
+
+US_PER_HOUR = 3_600_000_000
+
+
+def compare_losses(y, pred_a, pred_b, t_us, lags, n_boot, rng) -> dict:
+    """Compare two forecasts of y on the same rows; positive favours b.
+
+    gain = R²_zero(b) - R²_zero(a) = sum(d) / sum(y²), with d = e_a² - e_b²;
+    mse_cut = sum(d) / sum(e_a²). Both with 1 h block bootstrap bands.
+    dm / dm_long: Newey-West tests that mean(d) = 0 at the two lags.
+    """
+    d = (y - pred_a) ** 2 - (y - pred_b) ** 2
+    hours = t_us // US_PER_HOUR
+    return {
+        "n": len(y),
+        "gain": block_bootstrap_ratio(d, y**2, hours, n_boot, rng),
+        "mse_cut": block_bootstrap_ratio(d, (y - pred_a) ** 2, hours, n_boot, rng),
+        "dm": newey_west_test(d, lags[0]) if len(d) > lags[0] else None,
+        "dm_long": newey_west_test(d, lags[1]) if len(d) > lags[1] else None,
+    }

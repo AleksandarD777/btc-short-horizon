@@ -20,17 +20,18 @@ from research import plots
 from research.clock import (
     AFTER_WINDOW_S,
     INTERACT_WITH,
+    NEAR,
     after_boundary,
-    boundary_kind,
     model_inputs,
+    regimes,
 )
-from research.data import REPORTS_DIR, US_PER_HOUR, load_model_rows, load_period
+from research.data import REPORTS_DIR, load_model_rows, load_period
 from research.features import FEATURES, VOL_FEATURES
 from research.gaps import us_label
 from research.metrics import all_metrics, rmse
 from research.models import walk_forward_pair
 from research.settings import load_research_config, ridge_alpha
-from research.stats import block_bootstrap_ratio, newey_west_test
+from research.stats import compare_losses
 from research.validation import walk_forward_folds
 
 NW_LAG = 5  # y5 rows share up to 4 s of label with their neighbours
@@ -41,41 +42,20 @@ N_BOOT = 1000
 SEED = 11
 # Sensitivity: the same alpha for both models at both ends of the range.
 SENSITIVITY_ALPHAS = [1.0, 10_000.0]
-NEAR = "near (≤60 s after 5/15/60 min)"
 CLOCK_TERMS = ["flag"] + [f"flag × {c}" for c in INTERACT_WITH]
 
 
 def compare(pooled: dict, rows: np.ndarray, rng) -> dict:
-    """Return the a-vs-b comparison on a subset of pooled test rows.
-
-    gain: R²_zero(b) - R²_zero(a) = sum(d) / sum(y²), d = e_a² - e_b², with a
-    1 h block bootstrap band. dm: Newey-West test that mean(d) = 0.
-    Positive means b (with the clock) forecasts better.
-    """
-    y, a, b = pooled["y"][rows], pooled["a"][rows], pooled["b"][rows]
-    d = (y - a) ** 2 - (y - b) ** 2
-    hours = pooled["t"][rows] // US_PER_HOUR
-    return {
-        "n": int(rows.sum()),
-        "gain": block_bootstrap_ratio(d, y**2, hours, N_BOOT, rng),
-        "mse_cut": block_bootstrap_ratio(d, (y - a) ** 2, hours, N_BOOT, rng),
-        "dm": newey_west_test(d, NW_LAG),
-        "dm_long": newey_west_test(d, NW_LAG_LONG),
-    }
-
-
-def subsets(t: np.ndarray) -> dict[str, np.ndarray]:
-    """Return the regimes results are split by: near boundaries, by kind, away."""
-    near = after_boundary(t)
-    kind = boundary_kind(t)
-    return {
-        NEAR: near,
-        "  after hourly": near & (kind == "hourly"),
-        "  after 15 min": near & (kind == "15 min"),
-        "  after 5 min": near & (kind == "5 min"),
-        "away": ~near,
-        "all": np.ones(len(t), dtype=bool),
-    }
+    """Return the base-vs-clock comparison on a subset of pooled test rows."""
+    return compare_losses(
+        pooled["y"][rows],
+        pooled["a"][rows],
+        pooled["b"][rows],
+        pooled["t"][rows],
+        (NW_LAG, NW_LAG_LONG),
+        N_BOOT,
+        rng,
+    )
 
 
 def run_pair(rows: dict, target: str, folds, cfg, alphas) -> tuple[dict, list]:
@@ -90,7 +70,7 @@ def direction(rows: dict, h: int, folds, cfg, theta, alphas, rng) -> dict:
     """Run baseline ridge vs ridge + clock for one horizon."""
     pooled, infos = run_pair(rows, f"y{h}", folds, cfg, alphas)
     result = {"subsets": {}, "per_fold": [], "infos": infos, "alphas": alphas}
-    for name, sub in subsets(pooled["t"]).items():
+    for name, sub in regimes(pooled["t"]).items():
         result["subsets"][name] = compare(pooled, sub, rng) | {
             "base": all_metrics(pooled["y"][sub], pooled["a"][sub], theta),
             "clock": all_metrics(pooled["y"][sub], pooled["b"][sub], theta),
@@ -110,7 +90,7 @@ def sensitivity(rows: dict, horizons, folds, cfg, rng) -> dict:
     for h in horizons:
         for alpha in SENSITIVITY_ALPHAS:
             pooled, _ = run_pair(rows, f"y{h}", folds, cfg, (alpha, alpha))
-            subs = subsets(pooled["t"])
+            subs = regimes(pooled["t"])
             out[(h, alpha)] = {
                 name: compare(pooled, subs[name], rng)["gain"]
                 for name in [NEAR, "  after hourly", "all"]

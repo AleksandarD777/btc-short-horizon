@@ -58,3 +58,12 @@ def refuse_holdout(t_us: np.ndarray, cutoff_us: int) -> None:
     """Raise if any row is at or after the holdout cutoff."""
     if len(t_us) and t_us.max() >= cutoff_us:
         raise ValueError("holdout rows in the modelling data")
+
+
+def holdout_fold(end_us: int, cutoff_us: int, gap_s: int) -> Fold:
+    """Return the single final fold: train before the cutoff, test the holdout.
+
+    Training rows stop gap_s before the cutoff, so no training label reaches
+    into the holdout (the same purge and embargo as every walk-forward fold).
+    """
+    return Fold(0, cutoff_us - gap_s * US_PER_S, cutoff_us, end_us)
