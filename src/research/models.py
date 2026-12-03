@@ -1,4 +1,5 @@
-"""Forecast models: zero, naive perp-beta, and ridge. Everything is fitted on
+"""Forecast models: zero, naive perp-beta, and ridge, and the walk-forward
+that compares two ridges. Everything is fitted on
 the training rows passed in, never on test rows (no fitting before splitting).
 """
 
@@ -8,6 +9,8 @@ import numpy as np
 from sklearn.linear_model import Ridge
 from sklearn.pipeline import Pipeline, make_pipeline
 from sklearn.preprocessing import StandardScaler
+
+from research.validation import split
 
 
 def winsor_bounds(y_train: np.ndarray, q_low: float, q_high: float):
@@ -102,3 +105,38 @@ def fit_models(
         "coef": fitted["ridge"][-1].coef_,
     }
     return fitted, info
+
+
+def walk_forward_pair(x_a, x_b, y, t, folds, cfg, gap_us, beta_column):
+    """Fit ridge on x_a and on x_b in every fold; return pooled test forecasts.
+
+    Both ridges see exactly the same rows, folds, winsor bounds and alpha
+    grid; only the columns differ. Returns forecasts, y, t, fold index and
+    per-fold fit info of the x_b ridge.
+    """
+    out = {"a": [], "b": [], "y": [], "t": [], "fold": []}
+    infos = []
+    for fold in folds:
+        train, test = split(t, fold)
+        if not test.any():
+            continue
+        fit_a, _ = fit_models(x_a[train], y[train], t[train], cfg, gap_us, beta_column)
+        fit_b, info = fit_models(
+            x_b[train], y[train], t[train], cfg, gap_us, beta_column
+        )
+        out["a"].append(fit_a["ridge"].predict(x_a[test]))
+        out["b"].append(fit_b["ridge"].predict(x_b[test]))
+        out["y"].append(y[test])
+        out["t"].append(t[test])
+        out["fold"].append(np.full(int(test.sum()), fold.index))
+        scaler = fit_b["ridge"][0]
+        infos.append(
+            info
+            | {
+                "fold": fold.index,
+                # Clock terms in y units: change in forecast (bp) per unit of
+                # the raw column, undoing the scaler.
+                "raw_coef": info["coef"] / scaler.scale_,
+            }
+        )
+    return {k: np.concatenate(v) for k, v in out.items()}, infos

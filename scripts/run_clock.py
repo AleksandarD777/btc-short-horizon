@@ -28,10 +28,10 @@ from research.data import REPO_DIR, US_PER_HOUR, load_model_rows, load_period
 from research.features import FEATURES, VOL_FEATURES
 from research.gaps import us_label
 from research.metrics import all_metrics, rmse
-from research.models import fit_models
+from research.models import walk_forward_pair
 from research.settings import load_research_config
 from research.stats import block_bootstrap_ratio, newey_west_test
-from research.validation import split, walk_forward_folds
+from research.validation import walk_forward_folds
 
 NW_LAG = 5  # y5 rows share up to 4 s of label with their neighbours
 # Robustness: errors cluster within each 60 s window after a boundary, beyond
@@ -41,41 +41,6 @@ N_BOOT = 1000
 SEED = 11
 PERP_RET = FEATURES.index("perp_ret_1s")
 CLOCK_TERMS = ["flag"] + [f"flag × {c}" for c in INTERACT_WITH]
-
-
-def walk_forward(x_a, x_b, y, t, folds, cfg, gap_us, beta_column):
-    """Fit ridge on x_a and on x_b in every fold; return pooled test forecasts.
-
-    Both ridges see exactly the same rows, folds, winsor bounds and alpha
-    grid; only the columns differ. Returns forecasts, y, t, fold index and
-    per-fold fit info of the x_b ridge.
-    """
-    out = {"a": [], "b": [], "y": [], "t": [], "fold": []}
-    infos = []
-    for fold in folds:
-        train, test = split(t, fold)
-        if not test.any():
-            continue
-        fit_a, _ = fit_models(x_a[train], y[train], t[train], cfg, gap_us, beta_column)
-        fit_b, info = fit_models(
-            x_b[train], y[train], t[train], cfg, gap_us, beta_column
-        )
-        out["a"].append(fit_a["ridge"].predict(x_a[test]))
-        out["b"].append(fit_b["ridge"].predict(x_b[test]))
-        out["y"].append(y[test])
-        out["t"].append(t[test])
-        out["fold"].append(np.full(int(test.sum()), fold.index))
-        scaler = fit_b["ridge"][0]
-        infos.append(
-            info
-            | {
-                "fold": fold.index,
-                # Clock terms in y units: change in forecast (bp) per unit of
-                # the raw column, undoing the scaler.
-                "raw_coef": info["coef"] / scaler.scale_,
-            }
-        )
-    return {k: np.concatenate(v) for k, v in out.items()}, infos
 
 
 def compare(pooled: dict, rows: np.ndarray, rng) -> dict:
@@ -118,7 +83,9 @@ def direction(rows: dict, h: int, folds, cfg, gap_us, theta, rng) -> dict:
     x_base = x[:, : len(FEATURES)]
     columns = [FEATURES.index(c) for c in INTERACT_WITH]
     x_clock = add_clock(x_base, after_boundary(t), columns)
-    pooled, infos = walk_forward(x_base, x_clock, y, t, folds, cfg, gap_us, PERP_RET)
+    pooled, infos = walk_forward_pair(
+        x_base, x_clock, y, t, folds, cfg, gap_us, PERP_RET
+    )
     result = {"subsets": {}, "per_fold": [], "infos": infos}
     for name, sub in subsets(pooled["t"]).items():
         result["subsets"][name] = compare(pooled, sub, rng) | {
@@ -141,7 +108,7 @@ def size(rows: dict, folds, cfg, gap_us, rng) -> dict:
     x_vol = x[:, len(FEATURES) :]
     flag = after_boundary(t)
     x_clock = np.column_stack([x_vol, flag.astype(float)])
-    pooled, infos = walk_forward(x_vol, x_clock, y, t, folds, cfg, gap_us, 0)
+    pooled, infos = walk_forward_pair(x_vol, x_clock, y, t, folds, cfg, gap_us, 0)
     near = after_boundary(pooled["t"])
     return {
         "all": compare(pooled, np.ones(len(near), dtype=bool), rng),
