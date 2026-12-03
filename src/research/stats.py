@@ -39,10 +39,7 @@ def block_bootstrap_ratio(
 
     Resamples whole blocks (UTC hours): rows inside an hour are dependent,
     hours nearly are not. A mean is the ratio with a denominator of ones.
-    No rows (e.g. a rule that never trades) gives NaN.
     """
-    if len(numerator) == 0:
-        return float("nan"), float("nan"), float("nan")
     _, index = np.unique(block, return_inverse=True)
     n_blocks = int(index.max()) + 1
     num = np.bincount(index, weights=numerator, minlength=n_blocks)
@@ -73,3 +70,16 @@ def compare_losses(y, pred_a, pred_b, t_us, lag, n_boot, rng) -> dict:
         "mse_cut": block_bootstrap_ratio(d, (y - pred_a) ** 2, hours, n_boot, rng),
         "dm": newey_west_test(d, lag) if len(d) > lag else None,
     }
+
+
+def compare_pooled(pooled: dict, rows: np.ndarray, lag: int, n_boot: int, rng) -> dict:
+    """Compare the pooled base ("a") and clock ("b") forecasts on some rows."""
+    return compare_losses(
+        pooled["y"][rows],
+        pooled["a"][rows],
+        pooled["b"][rows],
+        pooled["t"][rows],
+        lag,
+        n_boot,
+        rng,
+    )

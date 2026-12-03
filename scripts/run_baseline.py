@@ -7,10 +7,8 @@ Needs grid_1s.parquet and features_1s.parquet (pre-cutoff only). Writes
 reports/baseline.md and reports/figures/baseline_folds.png.
 """
 
-import math
 import os
 import sys
-from datetime import UTC, datetime
 from pathlib import Path
 
 import numpy as np
@@ -19,26 +17,18 @@ from research import plots
 from research.data import REPORTS_DIR, load_model_rows, load_period
 from research.features import FEATURES
 from research.gaps import us_label
-from research.grid import US_PER_HOUR
 from research.metrics import all_metrics, directional_accuracy
 from research.models import fit_models
-from research.settings import label_window_s, load_research_config, ridge_alpha
+from research.report import fmt, metric_table, utc_day
+from research.settings import load_research_config, ridge_alpha
 from research.validation import folds_from_config, split
 
 MODELS = ["zero", "naive perp beta", "ridge"]  # names as in fit_models
 
 
-def utc_day(t_us: np.ndarray) -> np.ndarray:
-    """Return the UTC date of each timestamp as 'DD Mon'."""
-    days = t_us // (24 * US_PER_HOUR)
-    labels = {
-        d: datetime.fromtimestamp(d * 86400, tz=UTC).strftime("%d %b")
-        for d in np.unique(days)
-    }
-    return np.array([labels[d] for d in days])
-
-
-def evaluate(rows: dict, h: int, folds, cfg, theta: float, alpha: float) -> dict:
+def evaluate(
+    rows: dict, h: int, folds, cfg, theta: float, theta_range: list, alpha: float
+) -> dict:
     """Run the walk-forward for one horizon; return per-fold and pooled results."""
     has_y = np.isfinite(rows[h])
     t, x, y = rows["t"][has_y], rows["x"][has_y], rows[h][has_y]
@@ -74,10 +64,7 @@ def evaluate(rows: dict, h: int, folds, cfg, theta: float, alpha: float) -> dict
                 | all_metrics(y_all[rows_day], pred_all[m][rows_day], theta)
             )
     sensitivity = {
-        m: {
-            th: directional_accuracy(y_all, pred_all[m], th)
-            for th in cfg_theta_range(h)
-        }
+        m: {th: directional_accuracy(y_all, pred_all[m], th) for th in theta_range}
         for m in MODELS[1:]
     }
     return {
@@ -89,35 +76,10 @@ def evaluate(rows: dict, h: int, folds, cfg, theta: float, alpha: float) -> dict
     }
 
 
-def cfg_theta_range(h: int) -> list[float]:
-    """Return the theta sensitivity range for one horizon from the config."""
-    return load_research_config()["theta_range_bp"][str(h)]
-
-
-def fmt(value: float, digits: int = 4) -> str:
-    """Format a metric; NaN shows as '-'."""
-    return "-" if math.isnan(value) else f"{value:.{digits}f}"
-
-
-def metric_table(results: list[dict], key: str) -> list[str]:
-    """Return markdown rows for a list of metric dicts with a leading key."""
-    out = [
-        f"| {key} | model | n | R²_zero | IC | Spearman IC | dir. acc. (n) | RMSE (bp) |",
-        "|---|---|---|---|---|---|---|---|",
-    ]
-    for r in results:
-        out.append(
-            f"| {r[key]} | {r['model']} | {r['n']:,} | {fmt(r['r2_zero'])} "
-            f"| {fmt(r['ic'], 3)} | {fmt(r['ic_spearman'], 3)} "
-            f"| {fmt(r['dir_acc'], 3)} ({r['n_dir']:,}) | {fmt(r['rmse'], 3)} |"
-        )
-    return out
-
-
-def markdown(
-    results: dict, folds, rows: dict, cfg: dict, thetas: dict, alphas: dict
-) -> str:
+def markdown(results: dict, folds, rows: dict, config: dict, alphas: dict) -> str:
     """Return reports/baseline.md."""
+    cfg = config["validation"]
+    thetas = {h: config["theta_bp"][str(h)] for h in config["horizons_s"]}
     out = ["## Baseline (walk-forward, pre-holdout)\n"]
     out.append(
         f"{len(rows['t']):,} usable grid points of {rows['n_grid']:,} "
@@ -150,7 +112,7 @@ def markdown(
         out.append("\n**Per day**\n")
         out += metric_table(res["per_day"], "day")
         out.append("\n**Directional accuracy by θ (pooled)**\n")
-        ths = cfg_theta_range(h)
+        ths = config["theta_range_bp"][str(h)]
         out.append("| model | " + " | ".join(f"θ={th:g} bp" for th in ths) + " |")
         out.append("|---" * (len(ths) + 1) + "|")
         for m, by_theta in res["sensitivity"].items():
@@ -185,18 +147,21 @@ def main() -> int:
     cfg = config["validation"]
     horizons = config["horizons_s"]
     thetas = {h: config["theta_bp"][str(h)] for h in horizons}
-    if cfg["purge_s"] < label_window_s(config):
-        raise SystemExit("purge shorter than the longest label window")
 
     rows = load_model_rows(data_dir, load_period().cutoff_us, horizons, FEATURES)
-    folds = folds_from_config(rows["t"], cfg)
+    folds = folds_from_config(rows["t"], config)
     alphas = {h: ridge_alpha(config, f"y{h}", "base") for h in horizons}
-    results = {h: evaluate(rows, h, folds, cfg, thetas[h], alphas[h]) for h in horizons}
+    results = {
+        h: evaluate(
+            rows, h, folds, cfg, thetas[h], config["theta_range_bp"][str(h)], alphas[h]
+        )
+        for h in horizons
+    }
     fig = plots.baseline_folds(
         {h: r["per_fold"] for h, r in results.items()}, MODELS[1:]
     )
     fig.savefig(REPORTS_DIR / "figures" / "baseline_folds.png", dpi=110)
-    text = markdown(results, folds, rows, cfg, thetas, alphas)
+    text = markdown(results, folds, rows, config, alphas)
     (REPORTS_DIR / "baseline.md").write_text(text, encoding="utf-8")
     print(text)
     return 0

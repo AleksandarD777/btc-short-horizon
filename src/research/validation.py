@@ -60,22 +60,35 @@ def refuse_holdout(t_us: np.ndarray, cutoff_us: int) -> None:
         raise ValueError("holdout rows in the modelling data")
 
 
-def holdout_fold(end_us: int, cutoff_us: int, gap_s: int) -> Fold:
+def gap_s(config: dict) -> int:
+    """Return purge + embargo in seconds; refuse a purge shorter than a label.
+
+    A training label must end before the test period starts, so the purge
+    must cover the longest horizon.
+    """
+    cfg = config["validation"]
+    if cfg["purge_s"] < max(config["horizons_s"]):
+        raise ValueError("purge shorter than the longest label window")
+    return cfg["purge_s"] + cfg["embargo_s"]
+
+
+def holdout_fold(end_us: int, cutoff_us: int, config: dict) -> Fold:
     """Return the single final fold: train before the cutoff, test the holdout.
 
-    Training rows stop gap_s before the cutoff, so no training label reaches
-    into the holdout (the same purge and embargo as every walk-forward fold).
+    Training rows stop purge + embargo before the cutoff, so no training
+    label reaches into the holdout (the same gap as every walk-forward fold).
     """
-    return Fold(0, cutoff_us - gap_s * US_PER_S, cutoff_us, end_us)
+    return Fold(0, cutoff_us - gap_s(config) * US_PER_S, cutoff_us, end_us)
 
 
-def folds_from_config(t_us: np.ndarray, cfg: dict) -> list[Fold]:
-    """Return the walk-forward folds over the rows' time span, from [validation]."""
+def folds_from_config(t_us: np.ndarray, config: dict) -> list[Fold]:
+    """Return the walk-forward folds over the rows' time span, from the config."""
+    cfg = config["validation"]
     return walk_forward_folds(
         int(t_us[0]),
         int(t_us[-1]) + 1,
         cfg["min_train_h"] * 3600,
         cfg["test_fold_h"] * 3600,
         cfg["min_test_h"] * 3600,
-        cfg["purge_s"] + cfg["embargo_s"],
+        gap_s(config),
     )

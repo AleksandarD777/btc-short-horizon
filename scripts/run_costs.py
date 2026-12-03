@@ -16,13 +16,13 @@ import numpy as np
 
 from research import plots
 from research.clock import model_inputs
-from research.costs import net_per_trade, trade_gross_bp
+from research.costs import break_even, net_per_trade
 from research.data import REPORTS_DIR, US_PER_HOUR, load_model_rows, load_period
 from research.features import FEATURES, VOL_FEATURES
 from research.gaps import us_label
 from research.models import walk_forward_pair
-from research.settings import load_research_config, ridge_alpha
-from research.stats import block_bootstrap_ratio
+from research.report import ci
+from research.settings import load_research_config, ridge_alphas
 from research.validation import folds_from_config
 
 COSTS_BP = np.linspace(0, 5, 51)  # round-trip cost per trade
@@ -63,16 +63,13 @@ def costs_for(rows: dict, h: int, folds, cfg, theta, alphas, rng) -> dict:
     test_hours = len(np.unique(pooled["t"] // US_PER_HOUR))
     out = {"n_test": len(pooled["y"]), "test_hours": test_hours}
     for key, name in MODELS.items():
-        trades = np.abs(pooled[key]) > theta
-        gross = trade_gross_bp(pooled["y"], pooled[key], theta)
-        hours = pooled["t"][trades] // US_PER_HOUR
+        result = break_even(pooled["y"], pooled[key], pooled["t"], theta, N_BOOT, rng)
+        gross = result["gross"]
         out[name] = {
             "n": len(gross),
             "per_hour": len(gross) / test_hours,
-            "hit_rate": float(np.mean(gross > 0)),
-            "break_even": block_bootstrap_ratio(
-                gross, np.ones(len(gross)), hours, N_BOOT, rng
-            ),
+            "hit_rate": float(np.mean(gross > 0)) if len(gross) else np.nan,
+            "break_even": result["break_even"],
             "net": net_per_trade(gross, COSTS_BP),
         }
     return out
@@ -97,11 +94,10 @@ def markdown(results: dict, rows: dict, folds, thetas: dict) -> str:
     for h, res in results.items():
         for name in MODELS.values():
             r = res[name]
-            be, lo, hi = r["break_even"]
             out.append(
                 f"| y{h} | {thetas[h]:g} | {name} | {r['n']:,} of {res['n_test']:,} "
                 f"| {r['per_hour']:.0f} | {r['hit_rate']:.3f} "
-                f"| {be:.3f} [{lo:.3f}, {hi:.3f}] |"
+                f"| {ci(r['break_even'], scale=1, digits=3)} |"
             )
     out.append(
         "\nThe net curve is a straight line, mean gross per trade minus the "
@@ -123,16 +119,10 @@ def main() -> int:
     rows = load_model_rows(
         data_dir, load_period().cutoff_us, horizons, FEATURES + VOL_FEATURES
     )
-    folds = folds_from_config(rows["t"], cfg)
-    alphas = {
-        h: (
-            ridge_alpha(config, f"y{h}", "base"),
-            ridge_alpha(config, f"y{h}", "clock"),
-        )
-        for h in horizons
-    }
+    folds = folds_from_config(rows["t"], config)
     results = {
-        h: costs_for(rows, h, folds, cfg, thetas[h], alphas[h], rng) for h in horizons
+        h: costs_for(rows, h, folds, cfg, thetas[h], ridge_alphas(config, f"y{h}"), rng)
+        for h in horizons
     }
     curves = {
         f"y{h} (θ = {thetas[h]:g} bp)": {

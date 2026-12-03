@@ -30,8 +30,9 @@ from research.features import FEATURES, VOL_FEATURES
 from research.gaps import us_label
 from research.metrics import all_metrics, rmse
 from research.models import walk_forward_pair
-from research.settings import load_research_config, ridge_alpha
-from research.stats import compare_losses
+from research.report import ci
+from research.settings import load_research_config, ridge_alphas
+from research.stats import compare_pooled
 from research.validation import folds_from_config
 
 NW_LAG = 5  # y5 rows share up to 4 s of label with their neighbours
@@ -44,15 +45,7 @@ CLOCK_TERMS = ["flag"] + [f"flag × {c}" for c in INTERACT_WITH]
 
 def compare(pooled: dict, rows: np.ndarray, rng) -> dict:
     """Return the base-vs-clock comparison on a subset of pooled test rows."""
-    return compare_losses(
-        pooled["y"][rows],
-        pooled["a"][rows],
-        pooled["b"][rows],
-        pooled["t"][rows],
-        NW_LAG,
-        N_BOOT,
-        rng,
-    )
+    return compare_pooled(pooled, rows, NW_LAG, N_BOOT, rng)
 
 
 def run_pair(rows: dict, target: str, folds, cfg, alphas) -> tuple[dict, list]:
@@ -112,12 +105,6 @@ def size(rows: dict, folds, cfg, alphas, rng) -> dict:
         "folds": [i["fold"] for i in infos],
         "alphas": alphas,
     }
-
-
-def ci(value: tuple[float, float, float], scale: float = 100, digits: int = 2) -> str:
-    """Format (value, lo, hi) as 'v [lo, hi]', scaled (default: to %)."""
-    v, lo, hi = (scale * x for x in value)
-    return f"{v:+.{digits}f} [{lo:+.{digits}f}, {hi:+.{digits}f}]"
 
 
 def dm_cell(r: dict) -> str:
@@ -243,16 +230,13 @@ def main() -> int:
     rows = load_model_rows(
         data_dir, load_period().cutoff_us, horizons, FEATURES + VOL_FEATURES
     )
-    folds = folds_from_config(rows["t"], cfg)
-
-    def alphas(target: str) -> tuple[float, float]:
-        return ridge_alpha(config, target, "base"), ridge_alpha(config, target, "clock")
+    folds = folds_from_config(rows["t"], config)
 
     results = {
-        h: direction(rows, h, folds, cfg, thetas[h], alphas(f"y{h}"), rng)
+        h: direction(rows, h, folds, cfg, thetas[h], ridge_alphas(config, f"y{h}"), rng)
         for h in horizons
     }
-    sizes = size(rows, folds, cfg, alphas("abs_y5"), rng)
+    sizes = size(rows, folds, cfg, ridge_alphas(config, "abs_y5"), rng)
     sens = sensitivity(rows, horizons, folds, cfg, rng)
 
     panels = {

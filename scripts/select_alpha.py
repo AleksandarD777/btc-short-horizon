@@ -89,7 +89,7 @@ def main() -> int:
     rows = load_model_rows(
         data_dir, load_period().cutoff_us, config["horizons_s"], FEATURES + VOL_FEATURES
     )
-    folds = folds_from_config(rows["t"], cfg)
+    folds = folds_from_config(rows["t"], config)
     curves, chosen = {}, {}
     for target in TARGETS:
         curves[target] = mse_by_alpha(model_inputs(rows, target), folds, cfg)

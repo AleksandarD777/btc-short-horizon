@@ -49,3 +49,8 @@ def ridge_alpha(config: dict, target: str, model: str) -> float:
     scripts/select_alpha.py and written into config/research.toml by hand.
     """
     return float(config["ridge_alpha"][target][model])
+
+
+def ridge_alphas(config: dict, target: str) -> tuple[float, float]:
+    """Return the (base, clock) ridge alphas for one target."""
+    return ridge_alpha(config, target, "base"), ridge_alpha(config, target, "clock")

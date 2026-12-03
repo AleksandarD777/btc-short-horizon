@@ -15,3 +15,12 @@ def test_net_curve_crosses_zero_at_the_mean_gross():
     gross = np.array([2.0, -3.0, 1.0, 4.0])  # mean 1.0
     net = net_per_trade(gross, np.array([0.0, 1.0, 2.5]))
     assert net.tolist() == [1.0, 0.0, -1.5]
+
+
+def test_a_rule_that_never_trades_has_no_break_even():
+    from research.costs import break_even
+
+    y = np.array([1.0, -2.0])
+    out = break_even(y, np.array([0.5, -0.5]), np.array([0, 1]), 1.0, 10, None)
+    assert len(out["gross"]) == 0
+    assert np.isnan(out["break_even"]).all()

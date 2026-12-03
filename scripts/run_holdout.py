@@ -23,11 +23,10 @@ from pathlib import Path
 import numpy as np
 
 from research.clock import NEAR, after_boundary, model_inputs, regimes
-from research.costs import trade_gross_bp
+from research.costs import break_even
 from research.data import (
     REPO_DIR,
     REPORTS_DIR,
-    US_PER_HOUR,
     add_holdout_arg,
     load_model_rows,
     load_period,
@@ -36,8 +35,9 @@ from research.features import FEATURES, VOL_FEATURES
 from research.gaps import us_label
 from research.metrics import all_metrics
 from research.models import fit_models, walk_forward_pair
-from research.settings import load_research_config, ridge_alpha
-from research.stats import block_bootstrap_ratio, compare_losses
+from research.report import ci, metric_table, utc_day
+from research.settings import load_research_config, ridge_alphas
+from research.stats import compare_pooled
 from research.validation import holdout_fold, split
 
 NW_LAG = 5  # Diebold-Mariano lag: y5 rows share up to 4 s of label
@@ -52,20 +52,19 @@ def baseline(inp: dict, fold, cfg, alpha: float, theta: float) -> dict:
     fitted, _ = fit_models(
         inp["a"][train], inp["y"][train], cfg, inp["beta_column"], alpha
     )
-    y, t = inp["y"][test], inp["t"][test]
+    y = inp["y"][test]
     preds = {m: fitted[m].predict(inp["a"][test]) for m in MODELS}
-    days = t // (24 * US_PER_HOUR)
-    per_day = {
-        us_label(int(d) * 24 * US_PER_HOUR)[:6]: all_metrics(
-            y[days == d], preds["ridge"][days == d], theta
-        )
-        for d in np.unique(days)
-    }
-    return {
-        "n_train": int(train.sum()),
-        "overall": {m: all_metrics(y, preds[m], theta) for m in MODELS},
-        "per_day": per_day,
-    }
+    days = utc_day(inp["t"][test])
+    per_day = [
+        {"day": day, "model": "ridge"}
+        | all_metrics(y[days == day], preds["ridge"][days == day], theta)
+        for day in dict.fromkeys(days)
+    ]
+    overall = [
+        {"rows": "holdout", "model": m} | all_metrics(y, preds[m], theta)
+        for m in MODELS
+    ]
+    return {"n_train": int(train.sum()), "overall": overall, "per_day": per_day}
 
 
 def clock_and_costs(inp, fold, cfg, alphas, theta, rng) -> dict:
@@ -75,29 +74,13 @@ def clock_and_costs(inp, fold, cfg, alphas, theta, rng) -> dict:
     )
     masks = regimes(pooled["t"])
     clock = {
-        name: compare_losses(
-            pooled["y"][m],
-            pooled["a"][m],
-            pooled["b"][m],
-            pooled["t"][m],
-            NW_LAG,
-            N_BOOT,
-            rng,
-        )
-        for name, m in masks.items()
-        if name in (NEAR, "  after hourly", "all")
+        name: compare_pooled(pooled, masks[name], NW_LAG, N_BOOT, rng)
+        for name in [NEAR, "  after hourly", "all"]
     }
-    costs = {}
-    for key, name in [("a", "ridge"), ("b", "ridge + clock")]:
-        trades = np.abs(pooled[key]) > theta
-        gross = trade_gross_bp(pooled["y"], pooled[key], theta)
-        hours = pooled["t"][trades] // US_PER_HOUR
-        costs[name] = {
-            "n": len(gross),
-            "break_even": block_bootstrap_ratio(
-                gross, np.ones(len(gross)), hours, N_BOOT, rng
-            ),
-        }
+    costs = {
+        name: break_even(pooled["y"], pooled[key], pooled["t"], theta, N_BOOT, rng)
+        for key, name in [("a", "ridge"), ("b", "ridge + clock")]
+    }
     return {"clock": clock, "costs": costs}
 
 
@@ -109,26 +92,12 @@ def size(rows, fold, cfg, alphas, rng) -> dict:
     )
     near = after_boundary(pooled["t"])
     return {
-        "all": compare_losses(
-            pooled["y"], pooled["a"], pooled["b"], pooled["t"], NW_LAG, N_BOOT, rng
+        "all": compare_pooled(
+            pooled, np.ones(len(near), dtype=bool), NW_LAG, N_BOOT, rng
         ),
-        "near": compare_losses(
-            pooled["y"][near],
-            pooled["a"][near],
-            pooled["b"][near],
-            pooled["t"][near],
-            NW_LAG,
-            N_BOOT,
-            rng,
-        ),
+        "near": compare_pooled(pooled, near, NW_LAG, N_BOOT, rng),
         "flag_bp": float(infos[0]["raw_coef"][-1]),
     }
-
-
-def band(value: tuple[float, float, float], scale: float = 100) -> str:
-    """Format (value, lo, hi) as 'v [lo, hi]', scaled (default: to %)."""
-    v, lo, hi = (scale * x for x in value)
-    return f"{v:+.2f} [{lo:+.2f}, {hi:+.2f}]"
 
 
 def markdown(results: dict, sizes: dict, rows, fold, thetas, commit: str) -> str:
@@ -144,43 +113,30 @@ def markdown(results: dict, sizes: dict, rows, fold, thetas, commit: str) -> str
     for h, res in results.items():
         out.append(f"### y{h} (θ = {thetas[h]:g} bp)\n")
         out.append(f"Training rows: {res['base']['n_train']:,}.\n")
-        out.append(
-            "| model | n | R²_zero | IC | Spearman IC | dir. acc. (n) | RMSE (bp) |"
-        )
-        out.append("|---|---|---|---|---|---|---|")
-        for m, r in res["base"]["overall"].items():
-            out.append(
-                f"| {m} | {r['n']:,} | {r['r2_zero']:.4f} | {r['ic']:.3f} "
-                f"| {r['ic_spearman']:.3f} | {r['dir_acc']:.3f} ({r['n_dir']:,}) "
-                f"| {r['rmse']:.3f} |"
-            )
+        out += metric_table(res["base"]["overall"], "rows")
         out.append("\n**Ridge per UTC day**\n")
-        out.append("| day | n | R²_zero | IC | dir. acc. |")
-        out.append("|---|---|---|---|---|")
-        for day, r in res["base"]["per_day"].items():
-            out.append(
-                f"| {day} | {r['n']:,} | {r['r2_zero']:.4f} | {r['ic']:.3f} "
-                f"| {r['dir_acc']:.3f} |"
-            )
+        out += metric_table(res["base"]["per_day"], "day")
         out.append(
             "\n**Clock: gain in R²_zero (percentage points), hour-block bands**\n"
         )
         out.append("| rows | n | gain [95% CI] |")
         out.append("|---|---|---|")
         for name, r in res["clock"].items():
-            out.append(f"| {name.strip()} | {r['n']:,} | {band(r['gain'])} |")
+            out.append(f"| {name.strip()} | {r['n']:,} | {ci(r['gain'])} |")
         out.append(
             "\n**Break-even round-trip cost (bp), trading the sign when |forecast| > θ**\n"
         )
         out.append("| model | trades | break-even [95% CI] |")
         out.append("|---|---|---|")
         for name, r in res["costs"].items():
-            out.append(f"| {name} | {r['n']:,} | {band(r['break_even'], scale=1)} |")
+            out.append(
+                f"| {name} | {len(r['gross']):,} | {ci(r['break_even'], scale=1)} |"
+            )
         out.append("")
     out.append("### |y5| and the clock flag\n")
     out.append(
-        f"- MSE cut from the flag, all rows: {band(sizes['all']['mse_cut'])} %; "
-        f"near boundaries: {band(sizes['near']['mse_cut'])} %."
+        f"- MSE cut from the flag, all rows: {ci(sizes['all']['mse_cut'])} %; "
+        f"near boundaries: {ci(sizes['near']['mse_cut'])} %."
     )
     out.append(f"- Flag coefficient: {sizes['flag_bp']:+.3f} bp of |y5|.")
     return "\n".join(out) + "\n"
@@ -207,20 +163,16 @@ def main() -> int:
     )
     if rows["t"][-1] < cutoff:
         raise SystemExit("no holdout rows: rebuild grid and features with --holdout")
-    fold = holdout_fold(
-        int(rows["t"][-1]) + 1, cutoff, cfg["purge_s"] + cfg["embargo_s"]
-    )
-
-    def alphas(target: str) -> tuple[float, float]:
-        return ridge_alpha(config, target, "base"), ridge_alpha(config, target, "clock")
+    fold = holdout_fold(int(rows["t"][-1]) + 1, cutoff, config)
 
     results = {}
     for h in horizons:
         inp = model_inputs(rows, f"y{h}")
+        alphas = ridge_alphas(config, f"y{h}")
         results[h] = {
-            "base": baseline(inp, fold, cfg, alphas(f"y{h}")[0], thetas[h])
-        } | clock_and_costs(inp, fold, cfg, alphas(f"y{h}"), thetas[h], rng)
-    sizes = size(rows, fold, cfg, alphas("abs_y5"), rng)
+            "base": baseline(inp, fold, cfg, alphas[0], thetas[h])
+        } | clock_and_costs(inp, fold, cfg, alphas, thetas[h], rng)
+    sizes = size(rows, fold, cfg, ridge_alphas(config, "abs_y5"), rng)
 
     commit = subprocess.run(
         ["git", "rev-parse", "--short", "HEAD"],

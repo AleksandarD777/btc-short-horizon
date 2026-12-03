@@ -12,10 +12,10 @@ Rule: trade the sign of the forecast when |forecast| > θ, hold for the horizon.
 
 | horizon | θ (bp) | model | trades | trades per test hour | hit rate | break-even round-trip cost (bp) [95% CI, hour blocks] |
 |---|---|---|---|---|---|---|
-| y5 | 1 | ridge | 121 of 50,351 | 8 | 0.760 | 1.265 [0.972, 1.564] |
-| y5 | 1 | ridge + clock | 184 of 50,351 | 12 | 0.717 | 1.001 [0.559, 1.415] |
+| y5 | 1 | ridge | 121 of 50,351 | 8 | 0.760 | +1.265 [+0.972, +1.564] |
+| y5 | 1 | ridge + clock | 184 of 50,351 | 12 | 0.717 | +1.001 [+0.559, +1.415] |
 | y30 | 2.5 | ridge | 2 of 50,326 | 0 | 0.000 | -10.546 [-20.316, -0.776] |
-| y30 | 2.5 | ridge + clock | 0 of 50,326 | 0 | nan | nan [nan, nan] |
+| y30 | 2.5 | ridge + clock | 0 of 50,326 | 0 | nan | - |
 
 The net curve is a straight line, mean gross per trade minus the cost, so the break-even cost is the mean gross PnL per trade.
 

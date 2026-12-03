@@ -102,7 +102,8 @@ def test_holdout_fold_trains_before_the_gap_and_tests_only_the_holdout():
 
     cutoff = T0 + 1000 * S
     t = T0 + np.arange(2000) * S
-    fold = holdout_fold(int(t[-1]) + 1, cutoff, 90)
+    config = {"horizons_s": [5, 30], "validation": {"purge_s": 30, "embargo_s": 60}}
+    fold = holdout_fold(int(t[-1]) + 1, cutoff, config)
     train, test = split(t, fold)
     # Every training label (30 s) plus the 60 s embargo ends before the holdout.
     assert t[train].max() + 30 * S + 60 * S < cutoff
@@ -126,3 +127,13 @@ def test_holdout_script_refuses_without_the_flag():
     )
     assert done.returncode == 2
     assert "Refusing" in done.stdout
+
+
+def test_purge_shorter_than_a_label_is_refused():
+    from research.validation import gap_s
+
+    config = {"horizons_s": [5, 30], "validation": {"purge_s": 29, "embargo_s": 60}}
+    with pytest.raises(ValueError):
+        gap_s(config)
+    config["validation"]["purge_s"] = 30
+    assert gap_s(config) == 90

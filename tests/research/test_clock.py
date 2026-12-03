@@ -71,10 +71,3 @@ def test_model_inputs_add_only_clock_terms_and_take_abs_for_size():
     assert size["y"].tolist() == [1.0, 2.0, 3.0]
     assert size["a"].shape[1] == len(VOL_FEATURES)
     assert size["b"][:, -1].tolist() == [1.0, 0.0, 1.0]
-
-
-def test_block_bootstrap_of_no_rows_is_nan():
-    value, lo, hi = block_bootstrap_ratio(
-        np.empty(0), np.empty(0), np.empty(0), 10, np.random.default_rng(0)
-    )
-    assert np.isnan([value, lo, hi]).all()
