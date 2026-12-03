@@ -1,4 +1,5 @@
-"""Baseline features on the 1 s grid. Only directional features (see DECISIONS).
+"""Features on the 1 s grid: directional baseline features (see DECISIONS), and
+two size features used only as the volatility baseline for the |y5| result.
 
 Every feature at grid point t uses only records with ts_local <= t. Records
 are assigned to grid seconds by rounding ts_local *up* to a whole second, so
@@ -31,6 +32,13 @@ FEATURE_LOOKBACK_S = {
     "basis_bp": 0,
 }
 FEATURES = list(FEATURE_LOOKBACK_S)
+
+# Volatility baseline for the |y5| result only; never in the directional ridge.
+VOL_FEATURE_LOOKBACK_S = {
+    "abs_ret_60s": 60,  # mean |1 s spot mid return| over the last 60 s, bp
+    "trade_rate_60s": 60,  # spot aggTrades per second over the last 60 s
+}
+VOL_FEATURES = list(VOL_FEATURE_LOOKBACK_S)
 
 
 def top_imbalance(bid_qty: np.ndarray, ask_qty: np.ndarray) -> np.ndarray:
@@ -81,6 +89,18 @@ def trailing_sum(per_second: np.ndarray, window_s: int) -> np.ndarray:
     return out
 
 
+def trailing_mean(values: np.ndarray, window_s: int) -> np.ndarray:
+    """Return the mean over the last window_s grid seconds, (t - w, t].
+
+    NaN unless all window_s values are present, so a missing mid never
+    silently shortens the window.
+    """
+    present = np.isfinite(values)
+    total = trailing_sum(np.where(present, values, 0.0), window_s)
+    count = trailing_sum(present.astype(float), window_s)
+    return np.where(count == window_s, total / window_s, np.nan)
+
+
 def log_return_bp(mid: np.ndarray, end_lag: int, start_lag: int) -> np.ndarray:
     """Return 1e4 * ln(m(t - end_lag) / m(t - start_lag)) on the 1 s grid."""
     out = np.full(len(mid), np.nan)
@@ -117,6 +137,14 @@ def trade_imbalance_on_grid(
     """Return taker buy minus sell volume over (t - window_s, t]."""
     per_s = per_grid_second(ts_us, signed_qty, int(grid_ts[0]), len(grid_ts))
     return trailing_sum(per_s, window_s)
+
+
+def trade_rate_on_grid(
+    ts_us: np.ndarray, grid_ts: np.ndarray, window_s: int
+) -> np.ndarray:
+    """Return trades per second over (t - window_s, t]."""
+    per_s = per_grid_second(ts_us, np.ones(len(ts_us)), int(grid_ts[0]), len(grid_ts))
+    return trailing_sum(per_s, window_s) / window_s
 
 
 def imbalance_on_grid(

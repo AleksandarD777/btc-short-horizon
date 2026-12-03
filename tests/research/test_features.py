@@ -3,12 +3,15 @@ import pytest
 
 from research.features import (
     FEATURE_LOOKBACK_S,
+    VOL_FEATURE_LOOKBACK_S,
     imbalance_on_grid,
     log_return_bp,
     ofi_events,
     ofi_on_grid,
     per_grid_second,
     trade_imbalance_on_grid,
+    trade_rate_on_grid,
+    trailing_mean,
     trailing_sum,
 )
 from research.grid import grid_times
@@ -70,6 +73,7 @@ def test_no_feature_at_t_changes_when_data_after_t_changes():
         (lambda t, b: ofi_on_grid(t, b, grid, 5), book),
         (lambda t, b: imbalance_on_grid(t, b, grid), book),
         (lambda t, v: trade_imbalance_on_grid(t, v, grid, 5), signed),
+        (lambda t, v: trade_rate_on_grid(t, grid, 5), signed),
     ]
     for fn, values in checks:
         for t in [T0 + 20 * S, int(ts[200]), int(ts[200]) - 1]:
@@ -77,4 +81,16 @@ def test_no_feature_at_t_changes_when_data_after_t_changes():
 
 
 def test_every_feature_lookback_fits_the_mask_window():
-    check_lookbacks(FEATURE_LOOKBACK_S, feature_window_s(load_research_config()))
+    check_lookbacks(
+        FEATURE_LOOKBACK_S | VOL_FEATURE_LOOKBACK_S,
+        feature_window_s(load_research_config()),
+    )
+
+
+def test_trailing_mean_needs_every_value_in_the_window():
+    values = np.array([1.0, 2.0, 3.0, np.nan, 5.0, 6.0, 7.0])
+    out = trailing_mean(values, 3)
+    assert out[2] == 2.0  # (1 + 2 + 3) / 3
+    assert np.isnan(out[:2]).all()  # no full window yet
+    assert np.isnan(out[3:6]).all()  # window holds the missing value
+    assert out[6] == 6.0

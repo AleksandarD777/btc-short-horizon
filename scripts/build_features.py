@@ -19,11 +19,14 @@ from research.data import US_PER_HOUR, iter_hours, load_period
 from research.features import (
     FEATURE_LOOKBACK_S,
     FEATURES,
+    VOL_FEATURE_LOOKBACK_S,
+    VOL_FEATURES,
     basis_bp,
     log_return_bp,
     ofi_events,
     per_grid_second,
     top_imbalance,
+    trailing_mean,
     trailing_sum,
 )
 from research.grid import mid_asof
@@ -69,10 +72,11 @@ def book_features(data_dir: Path, venue: str, grid_ts: np.ndarray):
     return mid, imbalance, ofi
 
 
-def trade_flow(data_dir: Path, venue: str, grid_ts: np.ndarray) -> np.ndarray:
-    """Return taker buy minus sell volume per grid second, on ts_local."""
+def trade_flow(data_dir: Path, venue: str, grid_ts: np.ndarray):
+    """Return taker buy minus sell volume, and trade count, per grid second."""
     n = len(grid_ts)
     flow = np.zeros(n)
+    count = np.zeros(n)
     for _, rows in iter_hours(
         data_dir,
         venue,
@@ -84,9 +88,11 @@ def trade_flow(data_dir: Path, venue: str, grid_ts: np.ndarray) -> np.ndarray:
         # The buyer is the taker when the buyer is not the maker.
         sign = np.where(rows["is_buyer_maker"].to_numpy(), -1.0, 1.0)
         signed = rows["qty"].to_numpy() * sign
-        flow += per_grid_second(rows["ts_local"].to_numpy(), signed, int(grid_ts[0]), n)
+        ts = rows["ts_local"].to_numpy()
+        flow += per_grid_second(ts, signed, int(grid_ts[0]), n)
+        count += per_grid_second(ts, np.ones(len(ts)), int(grid_ts[0]), n)
     print(f"  {venue} aggTrade done", flush=True)
-    return flow
+    return flow, count
 
 
 def main() -> int:
@@ -95,7 +101,9 @@ def main() -> int:
     config = load_research_config()
     # A feature looking back further than the mask window would read across
     # gaps the mask did not drop: refuse to build.
-    check_lookbacks(FEATURE_LOOKBACK_S, feature_window_s(config))
+    check_lookbacks(
+        FEATURE_LOOKBACK_S | VOL_FEATURE_LOOKBACK_S, feature_window_s(config)
+    )
 
     grid = pq.read_table(data_dir / "derived" / "grid_1s.parquet", columns=["t", "mid"])
     grid_ts = grid["t"].to_numpy()
@@ -105,8 +113,8 @@ def main() -> int:
 
     _, spot_imb, spot_ofi = book_features(data_dir, "binance_spot", grid_ts)
     perp_mid, perp_imb, perp_ofi = book_features(data_dir, "binance_um", grid_ts)
-    spot_flow = trade_flow(data_dir, "binance_spot", grid_ts)
-    perp_flow = trade_flow(data_dir, "binance_um", grid_ts)
+    spot_flow, spot_trades = trade_flow(data_dir, "binance_spot", grid_ts)
+    perp_flow, _ = trade_flow(data_dir, "binance_um", grid_ts)
 
     columns = {
         "t": grid_ts,
@@ -124,11 +132,15 @@ def main() -> int:
         "spot_ret_1_5s": log_return_bp(spot_mid, 1, 5),
         "perp_ret_1s": log_return_bp(perp_mid, 0, 1),
         "basis_bp": basis_bp(perp_mid, spot_mid),
+        "abs_ret_60s": trailing_mean(np.abs(log_return_bp(spot_mid, 0, 1)), 60),
+        "trade_rate_60s": trailing_sum(spot_trades, 60) / 60,
     }
-    assert list(columns)[1:] == FEATURES, "feature list and columns differ"
+    assert list(columns)[1:] == FEATURES + VOL_FEATURES, (
+        "feature list and columns differ"
+    )
     out = data_dir / "derived" / "features_1s.parquet"
     pq.write_table(pa.table(columns), out, compression="zstd")
-    for name in FEATURES:
+    for name in FEATURES + VOL_FEATURES:
         values = columns[name]
         print(
             f"  {name:18s} NaN {np.isnan(values).mean():.3%}  "
