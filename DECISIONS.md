@@ -285,3 +285,9 @@ In busy markets Binance sent perp quotes up to 48 s late. Shifting them back by 
 ## 3 Dec: Trimmed the evaluation output
 
 The project felt messy, so I checked every report against the brief's required metrics first and kept all of those. I removed only what added noise: a second Newey–West lag (the hour-block band is the measure I trust), a CSV export tool from the first day, and four copies of the same fold setup. No result changed.
+
+---
+
+## 3 Dec: Added a feature-delay curve
+
+I first cut it as extra code. Then I wondered what a practitioner would care about first, and that is how fast the signal fades. So the same model is now fed its features up to 10 seconds late. Most of the skill is gone after one second, so speed matters below the 1-second grid I work on.
