@@ -51,6 +51,7 @@ from research.quality import (
     new_latency_hist,
     spread_counts,
 )
+from research.settings import load_research_config
 
 FIGURE_DIR = REPORTS_DIR / "figures"
 # Stop a little before "now" so the collector's newest flush is complete.
@@ -92,7 +93,7 @@ PERCENTILES = [50, 90, 99, 99.9]
 CARRY_US = 5 * 60 * US_PER_S
 # Late delivery: rows more than 1 s behind the exchange; late rows less than
 # 5 s apart form one episode.
-LATE_MS = 1000
+LATE_MS = load_research_config()["late_ms"]  # same threshold as the grid
 LATE_MERGE_S = 5
 
 

@@ -24,6 +24,7 @@ import pyarrow.parquet as pq
 from research.data import US_PER_HOUR, iter_hours, load_period
 from research.explore import per_second
 from research.grid import US_PER_S, mid_asof
+from research.validation import refuse_holdout
 
 STEP_US = 100_000  # 100 ms steps for the lead-lag
 
@@ -74,8 +75,7 @@ def main() -> int:
     data_dir = Path(os.environ["DATA_DIR"]).expanduser()
     grid_ts = pq.read_table(data_dir / "derived" / "grid_1s.parquet", columns=["t"])
     grid_ts = grid_ts["t"].to_numpy()
-    if grid_ts.max() >= load_period().cutoff_us:
-        raise SystemExit("grid_1s.parquet reaches the holdout cutoff; rebuild it")
+    refuse_holdout(grid_ts, load_period().cutoff_us)
     first, last = int(grid_ts[0]), int(grid_ts[-1])
 
     first_s = first // US_PER_S

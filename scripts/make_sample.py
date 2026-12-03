@@ -21,6 +21,7 @@ import sys
 from datetime import datetime
 from pathlib import Path
 
+import numpy as np
 import pyarrow.parquet as pq
 
 from research.data import (
@@ -32,6 +33,7 @@ from research.data import (
     read_window,
 )
 from research.grid import US_PER_S
+from research.validation import refuse_holdout
 
 OUT_DIR = REPO_DIR / "sample_data"
 DERIVED_FILES = [
@@ -64,8 +66,7 @@ def copy_derived(data_dir: Path, out: Path) -> None:
         source = data_dir / "derived" / name
         t = pq.read_table(source, columns=["t_s" if "activity" in name else "t"])
         last_us = t.column(0)[-1].as_py() * (US_PER_S if "activity" in name else 1)
-        if last_us >= cutoff:
-            raise SystemExit(f"{name} reaches the holdout cutoff; rebuild it")
+        refuse_holdout(np.array([last_us]), cutoff)
         shutil.copyfile(source, out / "derived" / name)
 
 

@@ -34,6 +34,7 @@ from research.features import (
 )
 from research.grid import mid_asof
 from research.settings import check_lookbacks, feature_window_s, load_research_config
+from research.validation import refuse_holdout
 
 BOOK_COLUMNS = ["bid_px", "bid_qty", "ask_px", "ask_qty"]
 
@@ -118,8 +119,8 @@ def main() -> int:
         data_dir / "derived" / f"grid_1s{suffix}.parquet", columns=["t", "mid"]
     )
     grid_ts = grid["t"].to_numpy()
-    if not args.holdout and grid_ts.max() >= load_period().cutoff_us:
-        raise SystemExit("grid_1s.parquet reaches the holdout cutoff; rebuild it")
+    if not args.holdout:
+        refuse_holdout(grid_ts, load_period().cutoff_us)
     spot_mid = grid["mid"].to_numpy()
 
     h = args.holdout

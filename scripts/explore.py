@@ -18,7 +18,7 @@ import pyarrow as pa
 import pyarrow.parquet as pq
 
 from research import plots
-from research.data import REPORTS_DIR, US_PER_HOUR, load_period
+from research.data import REPORTS_DIR, US_PER_HOUR, load_model_rows, load_period
 from research.explore import (
     CLASSES,
     QUANTILES,
@@ -39,9 +39,10 @@ from research.explore import (
 from research.features import FEATURES
 from research.gaps import us_label
 from research.grid import US_PER_S
+from research.settings import load_research_config
+from research.validation import refuse_holdout
 
 FIGURE_DIR = REPORTS_DIR / "figures"
-HORIZONS_S = [5, 30]
 THETAS_BP = {5: [0.25, 0.5, 1.0, 1.5, 2.0, 3.0], 30: [0.5, 1.0, 2.0, 2.5, 3.0, 5.0]}
 MAX_ACF_LAG_S = 60
 STEP_US = 100_000  # 100 ms returns for the lead-lag
@@ -82,8 +83,7 @@ def load_grid(data_dir: Path, cutoff_us: int) -> dict[str, np.ndarray]:
     """Read the 1 s grid and refuse it if it reaches the holdout."""
     table = pq.read_table(data_dir / "derived" / "grid_1s.parquet")
     grid = {c: table[c].to_numpy(zero_copy_only=False) for c in table.column_names}
-    if grid["t"].max() >= cutoff_us:
-        raise SystemExit("grid_1s.parquet reaches the holdout cutoff; rebuild it")
+    refuse_holdout(grid["t"], cutoff_us)
     return grid
 
 
@@ -192,25 +192,20 @@ def event_study(grid: dict, series: dict, events: dict, rng) -> tuple:
     return curves, rows
 
 
-def feature_deciles(data_dir: Path, grid: dict, rng) -> dict[str, tuple]:
+def feature_deciles(data_dir: Path, cutoff_us: int, rng) -> dict[str, tuple]:
     """Return mean y5 per decile of each baseline feature, with hour-block bands.
 
     Same rows as the baseline: kept by the gap mask, every feature present,
     y5 known. Bins use all pre-cutoff rows at once (descriptive, in-sample).
     """
-    table = pq.read_table(data_dir / "derived" / "features_1s.parquet")
-    if not np.array_equal(table["t"].to_numpy(), grid["t"]):
-        raise SystemExit("grid and features are out of step; rebuild features")
-    x = {f: table[f].to_numpy() for f in FEATURES}
-    usable = grid["keep"] & np.isfinite(grid["y5"])
-    for values in x.values():
-        usable &= np.isfinite(values)
-    y5 = grid["y5"][usable]
-    _, hour_index = np.unique(grid["t"][usable] // US_PER_HOUR, return_inverse=True)
+    rows = load_model_rows(data_dir, cutoff_us, [5], FEATURES)
+    has_y = np.isfinite(rows[5])
+    x, y5 = rows["x"][has_y], rows[5][has_y]
+    _, hour_index = np.unique(rows["t"][has_y] // US_PER_HOUR, return_inverse=True)
     n_hours = int(hour_index.max()) + 1
     out = {}
-    for f in FEATURES:
-        values = x[f][usable]
+    for j, f in enumerate(FEATURES):
+        values = x[:, j]
         bins = quantile_bins(values, N_DECILES)
         sums, counts = bin_hour_sums(bins, y5, hour_index, N_DECILES, n_hours)
         curve, spread = bootstrap_bin_means(sums, counts, N_BOOT, rng)
@@ -219,7 +214,7 @@ def feature_deciles(data_dir: Path, grid: dict, rng) -> dict[str, tuple]:
             "spread": spread,
             "zero_share": float(np.mean(values == 0)),
         }
-    out["_n"] = int(usable.sum()), n_hours
+    out["_n"] = int(has_y.sum()), n_hours
     return out
 
 
@@ -370,6 +365,7 @@ def markdown(
 def main() -> int:
     """Run the exploration; return the exit code."""
     data_dir = Path(os.environ["DATA_DIR"]).expanduser()
+    config = load_research_config()
     period = load_period()
     grid = load_grid(data_dir, period.cutoff_us)
     rng = np.random.default_rng(SEED)
@@ -377,9 +373,10 @@ def main() -> int:
     kept = grid["keep"]
 
     # 1. Target distribution.
-    y = {h: np.where(kept, grid[f"y{h}"], np.nan) for h in HORIZONS_S}
+    horizons = config["horizons_s"]
+    y = {h: np.where(kept, grid[f"y{h}"], np.nan) for h in horizons}
     target_stats = {h: distribution_stats(v) for h, v in y.items()}
-    shares = {h: share_above(y[h], THETAS_BP[h]) for h in HORIZONS_S}
+    shares = {h: share_above(y[h], THETAS_BP[h]) for h in horizons}
     plots.target_histograms(y, clip_bp=20).savefig(
         FIGURE_DIR / "target_hist.png", dpi=110
     )
@@ -388,8 +385,8 @@ def main() -> int:
     r1 = log_returns_bp(grid["mid"])
     r1[~kept] = np.nan
     acfs = {"1 s return": autocorr(r1, MAX_ACF_LAG_S)}
-    acfs |= {f"y{h}": autocorr(y[h], MAX_ACF_LAG_S) for h in HORIZONS_S}
-    plots.target_autocorr(acfs, HORIZONS_S).savefig(
+    acfs |= {f"y{h}": autocorr(y[h], MAX_ACF_LAG_S) for h in horizons}
+    plots.target_autocorr(acfs, horizons).savefig(
         FIGURE_DIR / "target_acf.png", dpi=110
     )
     print("  targets and autocorrelation done", flush=True)
@@ -423,7 +420,7 @@ def main() -> int:
         ).savefig(FIGURE_DIR / f"event_study_{key}.png", dpi=110)
 
     # 5. Mean y5 by decile of each baseline feature.
-    deciles = feature_deciles(data_dir, grid, rng)
+    deciles = feature_deciles(data_dir, period.cutoff_us, rng)
     curves_by_feature = {f: deciles[f]["curve"] for f in FEATURES}
     plots.feature_deciles(curves_by_feature, "y5").savefig(
         FIGURE_DIR / "feature_deciles.png", dpi=110
