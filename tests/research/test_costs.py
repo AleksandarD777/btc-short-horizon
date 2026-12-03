@@ -1,0 +1,17 @@
+import numpy as np
+
+from research.costs import net_per_trade, trade_gross_bp
+
+
+def test_only_forecasts_beyond_theta_trade_in_their_direction():
+    y = np.array([2.0, -3.0, 1.0, -1.0, 4.0])
+    y_hat = np.array([1.5, 1.2, 0.5, -2.0, -1.0])  # third is inside theta
+    gross = trade_gross_bp(y, y_hat, 1.0)
+    # long +2, long -3, short wins +1; the exactly-theta short is not traded.
+    assert gross.tolist() == [2.0, -3.0, 1.0]
+
+
+def test_net_curve_crosses_zero_at_the_mean_gross():
+    gross = np.array([2.0, -3.0, 1.0, 4.0])  # mean 1.0
+    net = net_per_trade(gross, np.array([0.0, 1.0, 2.5]))
+    assert net.tolist() == [1.0, 0.0, -1.5]
