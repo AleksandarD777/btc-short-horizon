@@ -205,3 +205,30 @@ def feature_deciles(
         "(pre-cutoff, in-sample, same y axis)"
     )
     return fig
+
+
+def clock_gain(
+    panels: dict[str, dict[str, tuple[float, float, float]]], units: list[str]
+) -> Figure:
+    """Plot each comparison's gain with its 95% band, one panel per question.
+
+    Values come in as fractions and are shown in percent (or points).
+    """
+    fig = Figure(figsize=(9, 2.6 * len(panels) + 0.6), layout="constrained")
+    axes = np.atleast_1d(fig.subplots(len(panels), 1))
+    for ax, (title, rows), unit in zip(axes, panels.items(), units, strict=True):
+        names = list(rows)
+        value, lo, hi = (100 * np.array([rows[n][k] for n in names]) for k in range(3))
+        pos = np.arange(len(names))
+        ax.errorbar(
+            value, pos, xerr=[value - lo, hi - value], fmt="o", color="C0", capsize=3
+        )
+        ax.axvline(0, color="black", lw=0.6)
+        ax.set_yticks(pos, names)
+        ax.invert_yaxis()
+        ax.set_xlabel(f"Gain ({unit}); right of 0: the clock helps")
+        ax.set_ylabel("Test rows")
+        ax.set_title(title, fontsize="medium")
+        ax.grid(True, axis="x", alpha=0.3)
+    fig.suptitle("Out-of-sample gain from the clock, 95% bands resampling whole hours")
+    return fig
