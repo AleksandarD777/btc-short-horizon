@@ -48,14 +48,14 @@ def test_winsor_bounds_and_fit_use_training_rows_only():
     y = x @ [1.0, -0.5, 0.2] + rng.standard_t(3, size=3000)
     t = T0 + np.arange(3000) * S
     train = t < T0 + 2000 * S
-    cfg = {"winsor_quantiles": [0.01, 0.99], "ridge_alpha": 1.0}
-    fitted, info = fit_models(x[train], y[train], cfg, 0)
+    cfg = {"winsor_quantiles": [0.01, 0.99]}
+    fitted, info = fit_models(x[train], y[train], cfg, 0, 1.0)
     lo, hi = np.quantile(y[train], [0.01, 0.99])
     assert info["winsor"] == (pytest.approx(lo), pytest.approx(hi))
     # Refit on the training rows of a copy whose test labels are wrecked.
     wrecked = y.copy()
     wrecked[~train] = 1e6
-    again, _ = fit_models(x[train], wrecked[train], cfg, 0)
+    again, _ = fit_models(x[train], wrecked[train], cfg, 0, 1.0)
     for name in fitted:
         np.testing.assert_array_equal(
             fitted[name].predict(x[~train]), again[name].predict(x[~train])

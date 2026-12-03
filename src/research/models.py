@@ -55,6 +55,7 @@ def fit_models(
     y_tr: np.ndarray,
     cfg: dict,
     beta_column: int,
+    alpha: float,
 ) -> tuple[dict, dict]:
     """Fit every model on one fold's training rows; return models and fit info.
 
@@ -63,7 +64,6 @@ def fit_models(
     """
     lo, hi = winsor_bounds(y_tr, *cfg["winsor_quantiles"])
     y_fit = np.clip(y_tr, lo, hi)  # train on winsorised y, evaluate on raw y
-    alpha = cfg["ridge_alpha"]  # fixed in config, see the comment there
     fitted = {
         "zero": ZeroModel().fit(x_tr, y_fit),
         "naive perp beta": BetaModel(beta_column).fit(x_tr, y_fit),
@@ -79,11 +79,12 @@ def fit_models(
     return fitted, info
 
 
-def walk_forward_pair(x_a, x_b, y, t, folds, cfg, beta_column):
+def walk_forward_pair(x_a, x_b, y, t, folds, cfg, beta_column, alphas):
     """Fit ridge on x_a and on x_b in every fold; return pooled test forecasts.
 
-    Both ridges see exactly the same rows, folds, winsor bounds and alpha; only the columns differ. Returns forecasts, y, t, fold index and
-    per-fold fit info of the x_b ridge.
+    Both ridges see exactly the same rows, folds and winsor bounds; only the
+    columns and their alphas (alphas = (alpha_a, alpha_b)) differ. Returns
+    forecasts, y, t, fold index and per-fold fit info of the x_b ridge.
     """
     out = {"a": [], "b": [], "y": [], "t": [], "fold": []}
     infos = []
@@ -91,8 +92,8 @@ def walk_forward_pair(x_a, x_b, y, t, folds, cfg, beta_column):
         train, test = split(t, fold)
         if not test.any():
             continue
-        fit_a, _ = fit_models(x_a[train], y[train], cfg, beta_column)
-        fit_b, info = fit_models(x_b[train], y[train], cfg, beta_column)
+        fit_a, _ = fit_models(x_a[train], y[train], cfg, beta_column, alphas[0])
+        fit_b, info = fit_models(x_b[train], y[train], cfg, beta_column, alphas[1])
         out["a"].append(fit_a["ridge"].predict(x_a[test]))
         out["b"].append(fit_b["ridge"].predict(x_b[test]))
         out["y"].append(y[test])

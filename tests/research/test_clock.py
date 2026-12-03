@@ -53,3 +53,21 @@ def test_block_bootstrap_resamples_whole_blocks():
         num, np.ones(6), block, 200, np.random.default_rng(0)
     )
     assert lo < value == 3.0 < hi
+
+
+def test_model_inputs_add_only_clock_terms_and_take_abs_for_size():
+    from research.clock import model_inputs
+    from research.features import FEATURES, VOL_FEATURES
+
+    n = 4
+    t = HOUR + np.array([0, 100, 400, 930]) * S  # flag on, off, off, on
+    x = np.arange(n * (len(FEATURES) + len(VOL_FEATURES)), dtype=float).reshape(n, -1)
+    rows = {"t": t, "x": x, 5: np.array([1.0, -2.0, np.nan, 3.0])}
+    direction = model_inputs(rows, "y5")
+    assert len(direction["y"]) == 3  # the row without y5 is dropped
+    np.testing.assert_array_equal(direction["b"][:, : len(FEATURES)], direction["a"])
+    assert direction["b"].shape[1] == len(FEATURES) + 5  # flag + 4 interactions
+    size = model_inputs(rows, "abs_y5")
+    assert size["y"].tolist() == [1.0, 2.0, 3.0]
+    assert size["a"].shape[1] == len(VOL_FEATURES)
+    assert size["b"][:, -1].tolist() == [1.0, 0.0, 1.0]

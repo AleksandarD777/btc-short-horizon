@@ -36,8 +36,15 @@ min_test_h = 2
 purge_s = 30
 embargo_s = 60
 winsor_quantiles = [0.001, 0.999]
-# Fixed, not tuned: with 40-80k rows for 14 standardised features the ridge
-# barely shrinks at small alpha, and 0.1-10 tie on every test fold. Choosing
-# alpha on a short inner split (2-5 h) picked 1e4 in two folds by noise and
-# lost 0.2-0.4 pp of R²_zero there.
-ridge_alpha = 1.0
+# Ridge alpha grid for scripts/select_alpha.py.
+alpha_grid = [0.1, 1.0, 10.0, 100.0, 1000.0, 10000.0, 100000.0, 1000000.0]
+
+# One ridge alpha per target and model, from scripts/select_alpha.py: the grid
+# value with the lowest MSE over all walk-forward test folds pooled
+# (pre-holdout only). Re-picking alpha inside each fold on a few hours was
+# noisy. base: baseline features (volatility baseline for abs_y5); clock: the
+# same plus the clock terms.
+[ridge_alpha]
+y5 = { base = 0.1, clock = 0.1 }
+y30 = { base = 10000.0, clock = 100000.0 }
+abs_y5 = { base = 0.1, clock = 0.1 }

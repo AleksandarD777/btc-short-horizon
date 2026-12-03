@@ -40,3 +40,12 @@ def check_lookbacks(lookbacks_s: dict[str, int], window_s: int) -> None:
             f"feature lookback exceeds the {window_s} s mask window: {too_long}; "
             "list it under [feature_lookback_s] in config/research.toml"
         )
+
+
+def ridge_alpha(config: dict, target: str, model: str) -> float:
+    """Return the ridge alpha for a target ('y5', 'y30', 'abs_y5') and model.
+
+    model is 'base' or 'clock'. The values are chosen by
+    scripts/select_alpha.py and written into config/research.toml by hand.
+    """
+    return float(config["ridge_alpha"][target][model])

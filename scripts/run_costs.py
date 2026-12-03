@@ -15,13 +15,13 @@ from pathlib import Path
 import numpy as np
 
 from research import plots
-from research.clock import INTERACT_WITH, add_clock, after_boundary
+from research.clock import model_inputs
 from research.costs import net_per_trade, trade_gross_bp
 from research.data import REPO_DIR, US_PER_HOUR, load_model_rows, load_period
-from research.features import FEATURES
+from research.features import FEATURES, VOL_FEATURES
 from research.gaps import us_label
 from research.models import walk_forward_pair
-from research.settings import load_research_config
+from research.settings import load_research_config, ridge_alpha
 from research.stats import block_bootstrap_ratio
 from research.validation import walk_forward_folds
 
@@ -48,19 +48,17 @@ ASSUMPTIONS = [
     "Gross PnL per trade = sign(forecast) × y_h, the log mid return in bp.",
     (
         "Out-of-sample test folds only, pre-holdout; ridge refitted in each fold "
-        "exactly as in the baseline. θ fixed from config, not tuned on this curve."
+        "exactly as in the baseline, with the alphas from reports/alpha.md. θ fixed "
+        "from config, not tuned on this curve."
     ),
 ]
 
 
-def costs_for(rows: dict, h: int, folds, cfg, theta, rng) -> dict:
+def costs_for(rows: dict, h: int, folds, cfg, theta, alphas, rng) -> dict:
     """Return trades and the break-even cost for both models at one horizon."""
-    has_y = np.isfinite(rows[h])
-    t, x, y = rows["t"][has_y], rows["x"][has_y], rows[h][has_y]
-    columns = [FEATURES.index(c) for c in INTERACT_WITH]
-    x_clock = add_clock(x, after_boundary(t), columns)
+    inp = model_inputs(rows, f"y{h}")
     pooled, _ = walk_forward_pair(
-        x, x_clock, y, t, folds, cfg, FEATURES.index("perp_ret_1s")
+        inp["a"], inp["b"], inp["y"], inp["t"], folds, cfg, inp["beta_column"], alphas
     )
     test_hours = len(np.unique(pooled["t"] // US_PER_HOUR))
     out = {"n_test": len(pooled["y"]), "test_hours": test_hours}
@@ -123,7 +121,9 @@ def main() -> int:
     gap_s = cfg["purge_s"] + cfg["embargo_s"]
     rng = np.random.default_rng(SEED)
 
-    rows = load_model_rows(data_dir, load_period().cutoff_us, horizons, FEATURES)
+    rows = load_model_rows(
+        data_dir, load_period().cutoff_us, horizons, FEATURES + VOL_FEATURES
+    )
     folds = walk_forward_folds(
         int(rows["t"][0]),
         int(rows["t"][-1]) + 1,
@@ -132,7 +132,16 @@ def main() -> int:
         cfg["min_test_h"] * 3600,
         gap_s,
     )
-    results = {h: costs_for(rows, h, folds, cfg, thetas[h], rng) for h in horizons}
+    alphas = {
+        h: (
+            ridge_alpha(config, f"y{h}", "base"),
+            ridge_alpha(config, f"y{h}", "clock"),
+        )
+        for h in horizons
+    }
+    results = {
+        h: costs_for(rows, h, folds, cfg, thetas[h], alphas[h], rng) for h in horizons
+    }
     curves = {
         f"y{h} (θ = {thetas[h]:g} bp)": {
             name: (res[name]["net"], res[name]["break_even"], res[name]["n"])

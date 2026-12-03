@@ -21,7 +21,7 @@ from research.features import FEATURES
 from research.gaps import us_label
 from research.metrics import all_metrics, directional_accuracy
 from research.models import fit_models
-from research.settings import label_window_s, load_research_config
+from research.settings import label_window_s, load_research_config, ridge_alpha
 from research.validation import split, walk_forward_folds
 
 MODELS = ["zero", "naive perp beta", "ridge"]  # names as in fit_models
@@ -37,7 +37,7 @@ def utc_day(t_us: np.ndarray) -> np.ndarray:
     return np.array([labels[d] for d in days])
 
 
-def evaluate(rows: dict, h: int, folds, cfg, theta: float) -> dict:
+def evaluate(rows: dict, h: int, folds, cfg, theta: float, alpha: float) -> dict:
     """Run the walk-forward for one horizon; return per-fold and pooled results."""
     has_y = np.isfinite(rows[h])
     t, x, y = rows["t"][has_y], rows["x"][has_y], rows[h][has_y]
@@ -49,7 +49,7 @@ def evaluate(rows: dict, h: int, folds, cfg, theta: float) -> dict:
         if not test.any():
             continue
         fitted, info = fit_models(
-            x[train], y[train], cfg, FEATURES.index("perp_ret_1s")
+            x[train], y[train], cfg, FEATURES.index("perp_ret_1s"), alpha
         )
         preds = {name: model.predict(x[test]) for name, model in fitted.items()}
         infos.append(info | {"fold": fold, "n_train": int(train.sum())})
@@ -113,7 +113,9 @@ def metric_table(results: list[dict], key: str) -> list[str]:
     return out
 
 
-def markdown(results: dict, folds, rows: dict, cfg: dict, thetas: dict) -> str:
+def markdown(
+    results: dict, folds, rows: dict, cfg: dict, thetas: dict, alphas: dict
+) -> str:
     """Return reports/baseline.md."""
     out = ["## Baseline (walk-forward, pre-holdout)\n"]
     out.append(
@@ -124,8 +126,10 @@ def markdown(results: dict, folds, rows: dict, cfg: dict, thetas: dict) -> str:
         f"test folds of {cfg['test_fold_h']} h, gap {cfg['purge_s']} s purge + "
         f"{cfg['embargo_s']} s embargo. Ridge on {len(FEATURES)} standardised "
         f"features; scaler, winsor bounds ({cfg['winsor_quantiles'][0]:.1%} / "
-        f"{cfg['winsor_quantiles'][1]:.1%}) and beta fitted in each fold; ridge "
-        f"alpha fixed at {cfg['ridge_alpha']:g}. "
+        f"{cfg['winsor_quantiles'][1]:.1%}) and beta fitted in each fold; one "
+        "ridge alpha per horizon (reports/alpha.md): "
+        + ", ".join(f"y{h} {a:g}" for h, a in alphas.items())
+        + ". "
         "Metrics on raw y, out of sample only. Preliminary: rerun at freeze.\n"
     )
     out.append("| fold | train until | test from | test to |")
@@ -193,12 +197,13 @@ def main() -> int:
         cfg["min_test_h"] * 3600,
         gap_s,
     )
-    results = {h: evaluate(rows, h, folds, cfg, thetas[h]) for h in horizons}
+    alphas = {h: ridge_alpha(config, f"y{h}", "base") for h in horizons}
+    results = {h: evaluate(rows, h, folds, cfg, thetas[h], alphas[h]) for h in horizons}
     fig = plots.baseline_folds(
         {h: r["per_fold"] for h, r in results.items()}, MODELS[1:]
     )
     fig.savefig(REPO_DIR / "reports" / "figures" / "baseline_folds.png", dpi=110)
-    text = markdown(results, folds, rows, cfg, thetas)
+    text = markdown(results, folds, rows, cfg, thetas, alphas)
     (REPO_DIR / "reports" / "baseline.md").write_text(text, encoding="utf-8")
     print(text)
     return 0

@@ -7,6 +7,8 @@ cannot look ahead.
 
 import numpy as np
 
+from research.features import FEATURES, VOL_FEATURES
+
 US_PER_S = 1_000_000
 BOUNDARY_PERIOD_S = 300  # 5 min; hourly and 15 min boundaries are multiples
 AFTER_WINDOW_S = 60
@@ -36,3 +38,29 @@ def add_clock(x: np.ndarray, flag: np.ndarray, columns: list[int]) -> np.ndarray
     """Return x with the flag and flag x each chosen column appended."""
     f = flag.astype(float)[:, None]
     return np.hstack([x, f, f * x[:, columns]])
+
+
+TARGETS = ["y5", "y30", "abs_y5"]
+
+
+def model_inputs(rows: dict, target: str) -> dict:
+    """Return t, y and the two design matrices compared for one target.
+
+    rows comes from data.load_model_rows with FEATURES + VOL_FEATURES.
+    y5 / y30: baseline features (a) vs baseline + clock (b), direction.
+    abs_y5: volatility baseline (a) vs volatility baseline + flag (b), size.
+    Rows without a target value (end of data) are dropped.
+    """
+    h = 5 if target == "abs_y5" else int(target[1:])
+    has_y = np.isfinite(rows[h])
+    t, x, y = rows["t"][has_y], rows["x"][has_y], rows[h][has_y]
+    flag = after_boundary(t)
+    if target == "abs_y5":
+        x_a = x[:, len(FEATURES) : len(FEATURES) + len(VOL_FEATURES)]
+        x_b = np.column_stack([x_a, flag.astype(float)])
+        return {"t": t, "y": np.abs(y), "a": x_a, "b": x_b, "beta_column": 0}
+    x_a = x[:, : len(FEATURES)]
+    columns = [FEATURES.index(c) for c in INTERACT_WITH]
+    x_b = add_clock(x_a, flag, columns)
+    beta_column = FEATURES.index("perp_ret_1s")
+    return {"t": t, "y": y, "a": x_a, "b": x_b, "beta_column": beta_column}

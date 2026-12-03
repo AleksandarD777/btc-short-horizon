@@ -20,16 +20,16 @@ from research import plots
 from research.clock import (
     AFTER_WINDOW_S,
     INTERACT_WITH,
-    add_clock,
     after_boundary,
     boundary_kind,
+    model_inputs,
 )
 from research.data import REPO_DIR, US_PER_HOUR, load_model_rows, load_period
 from research.features import FEATURES, VOL_FEATURES
 from research.gaps import us_label
 from research.metrics import all_metrics, rmse
 from research.models import walk_forward_pair
-from research.settings import load_research_config
+from research.settings import load_research_config, ridge_alpha
 from research.stats import block_bootstrap_ratio, newey_west_test
 from research.validation import walk_forward_folds
 
@@ -39,7 +39,9 @@ NW_LAG = 5  # y5 rows share up to 4 s of label with their neighbours
 NW_LAG_LONG = 60
 N_BOOT = 1000
 SEED = 11
-PERP_RET = FEATURES.index("perp_ret_1s")
+# Sensitivity: the same alpha for both models at both ends of the range.
+SENSITIVITY_ALPHAS = [1.0, 10_000.0]
+NEAR = "near (≤60 s after 5/15/60 min)"
 CLOCK_TERMS = ["flag"] + [f"flag × {c}" for c in INTERACT_WITH]
 
 
@@ -67,7 +69,7 @@ def subsets(t: np.ndarray) -> dict[str, np.ndarray]:
     near = after_boundary(t)
     kind = boundary_kind(t)
     return {
-        "near (≤60 s after 5/15/60 min)": near,
+        NEAR: near,
         "  after hourly": near & (kind == "hourly"),
         "  after 15 min": near & (kind == "15 min"),
         "  after 5 min": near & (kind == "5 min"),
@@ -76,15 +78,18 @@ def subsets(t: np.ndarray) -> dict[str, np.ndarray]:
     }
 
 
-def direction(rows: dict, h: int, folds, cfg, theta, rng) -> dict:
+def run_pair(rows: dict, target: str, folds, cfg, alphas) -> tuple[dict, list]:
+    """Run the base and clock ridges for one target; alphas = (base, clock)."""
+    inp = model_inputs(rows, target)
+    return walk_forward_pair(
+        inp["a"], inp["b"], inp["y"], inp["t"], folds, cfg, inp["beta_column"], alphas
+    )
+
+
+def direction(rows: dict, h: int, folds, cfg, theta, alphas, rng) -> dict:
     """Run baseline ridge vs ridge + clock for one horizon."""
-    has_y = np.isfinite(rows[h])
-    t, x, y = rows["t"][has_y], rows["x"][has_y], rows[h][has_y]
-    x_base = x[:, : len(FEATURES)]
-    columns = [FEATURES.index(c) for c in INTERACT_WITH]
-    x_clock = add_clock(x_base, after_boundary(t), columns)
-    pooled, infos = walk_forward_pair(x_base, x_clock, y, t, folds, cfg, PERP_RET)
-    result = {"subsets": {}, "per_fold": [], "infos": infos}
+    pooled, infos = run_pair(rows, f"y{h}", folds, cfg, alphas)
+    result = {"subsets": {}, "per_fold": [], "infos": infos, "alphas": alphas}
     for name, sub in subsets(pooled["t"]).items():
         result["subsets"][name] = compare(pooled, sub, rng) | {
             "base": all_metrics(pooled["y"][sub], pooled["a"][sub], theta),
@@ -99,25 +104,36 @@ def direction(rows: dict, h: int, folds, cfg, theta, rng) -> dict:
     return result
 
 
-def size(rows: dict, folds, cfg, rng) -> dict:
+def sensitivity(rows: dict, horizons, folds, cfg, rng) -> dict:
+    """Return the clock gain with one shared alpha, at each sensitivity alpha."""
+    out = {}
+    for h in horizons:
+        for alpha in SENSITIVITY_ALPHAS:
+            pooled, _ = run_pair(rows, f"y{h}", folds, cfg, (alpha, alpha))
+            subs = subsets(pooled["t"])
+            out[(h, alpha)] = {
+                name: compare(pooled, subs[name], rng)["gain"]
+                for name in [NEAR, "  after hourly", "all"]
+            }
+    return out
+
+
+def size(rows: dict, folds, cfg, alphas, rng) -> dict:
     """Run the |y5| forecast: volatility baseline vs + clock flag."""
-    has_y = np.isfinite(rows[5])
-    t, x, y = rows["t"][has_y], rows["x"][has_y], np.abs(rows[5][has_y])
-    x_vol = x[:, len(FEATURES) :]
-    flag = after_boundary(t)
-    x_clock = np.column_stack([x_vol, flag.astype(float)])
-    pooled, infos = walk_forward_pair(x_vol, x_clock, y, t, folds, cfg, 0)
+    pooled, infos = run_pair(rows, "abs_y5", folds, cfg, alphas)
     near = after_boundary(pooled["t"])
+    y = pooled["y"]
     return {
         "all": compare(pooled, np.ones(len(near), dtype=bool), rng),
         "near": compare(pooled, near, rng),
         "rmse": {
-            "vol": rmse(pooled["y"], pooled["a"]),
-            "vol + clock": rmse(pooled["y"], pooled["b"]),
+            "vol": rmse(y, pooled["a"]),
+            "vol + clock": rmse(y, pooled["b"]),
         },
-        "mean_abs": {"near": float(y[flag].mean()), "away": float(y[~flag].mean())},
+        "mean_abs": {"near": float(y[near].mean()), "away": float(y[~near].mean())},
         "flag_bp": [float(i["raw_coef"][-1]) for i in infos],
         "folds": [i["fold"] for i in infos],
+        "alphas": alphas,
     }
 
 
@@ -133,7 +149,9 @@ def dm_cell(r: dict) -> str:
     return f"{short['t']:+.2f} ({short['p']:.3f}) / {long['t']:+.2f} ({long['p']:.3f})"
 
 
-def markdown(results: dict, sizes: dict, rows: dict, folds, cfg, thetas) -> str:
+def markdown(
+    results: dict, sizes: dict, sens: dict, rows: dict, folds, cfg, thetas
+) -> str:
     """Return reports/clock.md."""
     out = ["## Step 7: does the clock add to the baseline?\n"]
     out.append(
@@ -144,8 +162,8 @@ def markdown(results: dict, sizes: dict, rows: dict, folds, cfg, thetas) -> str:
         f"flag, 1 for the {AFTER_WINDOW_S} s from each 5 min boundary (hourly and "
         "15 min ones included), plus flag × "
         + ", ".join(INTERACT_WITH)
-        + f". Both ridges use the same rows and alpha ({cfg['ridge_alpha']:g}, "
-        "fixed). Gain = R²_zero(ridge + clock) − R²_zero(ridge), in "
+        + ". Both ridges use the same rows; each has its own alpha, picked once "
+        "on all test folds pooled (reports/alpha.md). Gain = R²_zero(ridge + clock) − R²_zero(ridge), in "
         "percentage points, with 95% bands resampling whole UTC hours. "
         f"Diebold–Mariano: t on the squared-error difference, Newey–West lag "
         f"{NW_LAG} (label overlap) and {NW_LAG_LONG} (whole window after a "
@@ -153,7 +171,11 @@ def markdown(results: dict, sizes: dict, rows: dict, folds, cfg, thetas) -> str:
         "the hour-block band is the one to trust. Preliminary: rerun at freeze.\n"
     )
     for h, res in results.items():
-        out.append(f"### y{h} (θ = {thetas[h]:g} bp)\n")
+        a_base, a_clock = res["alphas"]
+        out.append(
+            f"### y{h} (θ = {thetas[h]:g} bp; alpha {a_base:g} ridge, "
+            f"{a_clock:g} + clock)\n"
+        )
         out.append(
             "| rows | n | R²_zero ridge | R²_zero + clock | gain (pp) [95% CI] "
             "| MSE cut (%) [95% CI] | DM t (p), lag 5 / 60 | IC ridge → + clock "
@@ -197,7 +219,7 @@ def markdown(results: dict, sizes: dict, rows: dict, folds, cfg, thetas) -> str:
     )
     out.append(
         f"- Mean |y5|: {s['mean_abs']['near']:.3f} bp near boundaries, "
-        f"{s['mean_abs']['away']:.3f} bp away (descriptive, before any baseline)."
+        f"{s['mean_abs']['away']:.3f} bp away (test rows, before any baseline)."
     )
     out.append(
         f"- RMSE: {s['rmse']['vol']:.4f} bp (volatility baseline) → "
@@ -216,6 +238,19 @@ def markdown(results: dict, sizes: dict, rows: dict, folds, cfg, thetas) -> str:
         )
         + "."
     )
+    out.append(
+        f"- Alpha: {s['alphas'][0]:g} (volatility baseline), {s['alphas'][1]:g} (+ flag)."
+    )
+    out.append("\n### Sensitivity: one shared alpha at both ends of the range\n")
+    out.append(
+        "The same alpha for both ridges, so only the clock terms differ. Gain in "
+        "R²_zero percentage points, 95% bands resampling whole hours.\n"
+    )
+    out.append("| target | alpha | near | after hourly | all |")
+    out.append("|---|---|---|---|---|")
+    for (h, alpha), gains in sens.items():
+        cells = " | ".join(ci(g) for g in gains.values())
+        out.append(f"| y{h} | {alpha:g} | {cells} |")
     out.append("\n![Clock gain](reports/figures/clock_gain.png)\n")
     return "\n".join(out) + "\n"
 
@@ -241,8 +276,16 @@ def main() -> int:
         cfg["min_test_h"] * 3600,
         gap_s,
     )
-    results = {h: direction(rows, h, folds, cfg, thetas[h], rng) for h in horizons}
-    sizes = size(rows, folds, cfg, rng)
+
+    def alphas(target: str) -> tuple[float, float]:
+        return ridge_alpha(config, target, "base"), ridge_alpha(config, target, "clock")
+
+    results = {
+        h: direction(rows, h, folds, cfg, thetas[h], alphas(f"y{h}"), rng)
+        for h in horizons
+    }
+    sizes = size(rows, folds, cfg, alphas("abs_y5"), rng)
+    sens = sensitivity(rows, horizons, folds, cfg, rng)
 
     panels = {
         f"y{h}: R²_zero gain from the clock": {
@@ -257,7 +300,7 @@ def main() -> int:
     plots.clock_gain(panels, units).savefig(
         REPO_DIR / "reports" / "figures" / "clock_gain.png", dpi=110
     )
-    text = markdown(results, sizes, rows, folds, cfg, thetas)
+    text = markdown(results, sizes, sens, rows, folds, cfg, thetas)
     (REPO_DIR / "reports" / "clock.md").write_text(text, encoding="utf-8")
     print(text)
     return 0
