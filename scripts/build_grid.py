@@ -108,7 +108,10 @@ def scan_other(data_dir: Path, start_us: int, end_us: int, holdout: bool, late_m
         ),
         ("binance_um", "markPrice"): (["run_id", "conn_id"], "um_market"),
         ("binance_spot", "aggTrade"): (["ts_exchange"], None),
+        ("binance_um", "aggTrade"): (["ts_exchange"], None),
     }
+    missing = set(LATE_STREAMS) - set(reads)
+    assert not missing, f"late-delivery streams never read: {missing}"
     for (venue, table), (columns, connection) in reads.items():
         for _, rows in iter_hours(
             data_dir, venue, table, start_us, end_us, columns, holdout=holdout
