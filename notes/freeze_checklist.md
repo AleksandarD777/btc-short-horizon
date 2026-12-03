@@ -8,8 +8,11 @@ Run in order. Each research step under the memory cap:
    `config/known_gaps.toml`.
 2. **Full pipeline on all pre-holdout data:** `scripts/run_pipeline.py`
    (from raw: quality report, grid, features, series, exploration, alpha check,
-   baseline, clock, costs). If the alpha check fails, stop: decide whether to
-   update `config/research.toml` (and say so in DECISIONS) before going on.
+   baseline, clock, costs). If the alpha check fails, accept the alphas it
+   picked (decided 3 Dec, so freeze day has no judgement calls): copy them into
+   `config/research.toml`, add one line to DECISIONS, commit, and rerun the
+   pipeline from `--from derived`. The rehearsal on 3 Dec already saw y30 clock
+   move from 100000 to 10000.
 3. **Read every report** for anything odd; rerun nothing selectively.
 4. **Sample:** `scripts/make_sample.py`; remove the `sample_data/` line from
    `.gitignore`; check the sizes; from a fresh clone run
@@ -21,10 +24,16 @@ Run in order. Each research step under the memory cap:
    - `scripts/build_features.py --holdout`
    - `scripts/run_holdout.py --holdout`
 7. **Commit `reports/holdout.md`** as the last substantive commit. Push.
-8. After that only text: README, notebook numbers, AI_USAGE. No code or
-   config change that would affect results.
+8. After that only text: README, notebook, AI_USAGE. No code or config change
+   that would affect results.
    - Re-execute the notebook (it reads the sample and `reports/holdout.md`).
-   - Update the README "What I found" numbers and remove its "preliminary" note.
+   - **Re-read every claim**, not just the numbers, in the notebook text, the
+     README findings and the "results at a glance" list, against the final
+     reports. The text was written on 2 Dec data, and 3 Dec already changed the
+     story: the baseline is much weaker in the busy market (still positive in
+     every period), the size hint's range left zero, and the clock slightly
+     hurts at 30 s. Rewrite the findings once, on the final data.
+   - Remove the README "preliminary" note.
    - Add time spent (hours) to the README.
 9. Mon 7 Dec: fresh clone, run the sample command, add `CV.pdf`, invite
    `raven-competition` before 13:00 CET.
