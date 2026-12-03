@@ -128,3 +128,12 @@
 
 ![Baseline per fold](reports/figures/baseline_folds.png)
 
+
+### Feature delay
+
+The same ridge, with every feature taken from d seconds before t, as if it reached the model late. Pooled R²_zero over all test folds, on the rows that have features at every delay. Whole seconds only: the features are built on the 1 s grid.
+
+| target | d = 0 s | d = 1 s | d = 2 s | d = 3 s | d = 5 s | d = 10 s |
+|---|---|---|---|---|---|---|
+| y5 | 0.0627 | 0.0198 | 0.0081 | 0.0036 | 0.0002 | -0.0006 |
+| y30 | 0.0119 | 0.0035 | 0.0012 | 0.0001 | -0.0007 | -0.0007 |

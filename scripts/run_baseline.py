@@ -4,7 +4,8 @@
         uv run python scripts/run_baseline.py
 
 Needs grid_1s.parquet and features_1s.parquet (pre-cutoff only). Writes
-reports/baseline.md and reports/figures/baseline_folds.png.
+reports/baseline.md, reports/figures/baseline_folds.png and
+reports/figures/feature_delay.png.
 """
 
 import os
@@ -15,15 +16,16 @@ import numpy as np
 
 from research import plots
 from research.data import REPORTS_DIR, load_model_rows, load_period
-from research.features import FEATURES
+from research.features import FEATURES, delayed_rows
 from research.gaps import us_label
-from research.metrics import all_metrics, directional_accuracy
+from research.metrics import all_metrics, directional_accuracy, r2_zero
 from research.models import fit_models
 from research.report import fmt, metric_table, utc_day
 from research.settings import load_research_config, ridge_alpha
 from research.validation import folds_from_config, split
 
 MODELS = ["zero", "naive perp beta", "ridge"]  # names as in fit_models
+DELAYS_S = [0, 1, 2, 3, 5, 10]  # whole seconds: the features live on the 1 s grid
 
 
 def evaluate(
@@ -74,6 +76,51 @@ def evaluate(
         "infos": infos,
         "sensitivity": sensitivity,
     }
+
+
+def delay_curve(rows: dict, h: int, folds, cfg, alpha: float) -> list[float]:
+    """Return the ridge's pooled R²_zero when its features are DELAYS_S late.
+
+    Row t gets the features of row t - delay. Only rows that have a source at
+    every delay are used, so each point of the curve is scored on the same
+    rows; delay 0 is the baseline on those rows.
+    """
+    has_y = np.isfinite(rows[h])
+    t, x, y = rows["t"][has_y], rows["x"][has_y], rows[h][has_y]
+    sources = [delayed_rows(t, d) for d in DELAYS_S]
+    common = np.logical_and.reduce([ok for _, ok in sources])
+    t, y = t[common], y[common]
+    curve = []
+    for source, _ in sources:
+        x_late = x[source[common]]
+        preds, ys = [], []
+        for fold in folds:
+            train, test = split(t, fold)
+            if not test.any():
+                continue
+            fitted, _ = fit_models(
+                x_late[train], y[train], cfg, FEATURES.index("perp_ret_1s"), alpha
+            )
+            preds.append(fitted["ridge"].predict(x_late[test]))
+            ys.append(y[test])
+        curve.append(r2_zero(np.concatenate(ys), np.concatenate(preds)))
+    return curve
+
+
+def delay_markdown(curves: dict[int, list[float]]) -> list[str]:
+    """Return the feature-delay section of reports/baseline.md."""
+    out = ["### Feature delay\n"]
+    out.append(
+        "The same ridge, with every feature taken from d seconds before t, as if "
+        "it reached the model late. Pooled R²_zero over all test folds, on the rows "
+        "that have features at every delay. Whole seconds only: the features are "
+        "built on the 1 s grid.\n"
+    )
+    out.append("| target | " + " | ".join(f"d = {d} s" for d in DELAYS_S) + " |")
+    out.append("|---|" + "---|" * len(DELAYS_S))
+    for h, curve in curves.items():
+        out.append(f"| y{h} | " + " | ".join(fmt(v) for v in curve) + " |")
+    return out
 
 
 def markdown(results: dict, folds, rows: dict, config: dict, alphas: dict) -> str:
@@ -161,7 +208,12 @@ def main() -> int:
         {h: r["per_fold"] for h, r in results.items()}, MODELS[1:]
     )
     fig.savefig(REPORTS_DIR / "figures" / "baseline_folds.png", dpi=110)
+    curves = {h: delay_curve(rows, h, folds, cfg, alphas[h]) for h in horizons}
+    plots.feature_delay(DELAYS_S, {f"y{h}": c for h, c in curves.items()}).savefig(
+        REPORTS_DIR / "figures" / "feature_delay.png", dpi=110
+    )
     text = markdown(results, folds, rows, config, alphas)
+    text += "\n" + "\n".join(delay_markdown(curves)) + "\n"
     (REPORTS_DIR / "baseline.md").write_text(text, encoding="utf-8")
     print(text)
     return 0

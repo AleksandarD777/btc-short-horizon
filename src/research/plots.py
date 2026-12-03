@@ -313,3 +313,19 @@ def drops_per_hour(t_us: np.ndarray, reasons: np.ndarray) -> Figure:
     ax.legend(fontsize="small")
     ax.grid(True, axis="y", alpha=0.3)
     return fig
+
+
+def feature_delay(delays_s: list[int], r2: dict[str, list[float]]) -> Figure:
+    """Plot out-of-sample R²_zero against how many seconds late the features are."""
+    fig = Figure(figsize=(10, 3.8), layout="constrained")
+    axes = np.atleast_1d(fig.subplots(1, len(r2)))
+    for ax, (target, values) in zip(axes, r2.items(), strict=True):
+        ax.plot(delays_s, 100 * np.array(values), marker="o", color="C1")
+        ax.axhline(0, color="black", lw=0.6)
+        ax.set_xticks(delays_s)
+        ax.set_xlabel("Feature delay (s)")
+        ax.set_ylabel("Share explained, R²_zero (%)")
+        ax.set_title(f"{target}: ridge, all test folds pooled", fontsize="medium")
+        ax.grid(True, alpha=0.3)
+    fig.suptitle("How fast the signal fades: the same model fed older features")
+    return fig

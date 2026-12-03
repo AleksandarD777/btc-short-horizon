@@ -150,3 +150,15 @@ def imbalance_on_grid(
 ) -> np.ndarray:
     """Return the top-of-book imbalance of the last quote with ts <= t."""
     return mid_asof(ts_us, top_imbalance(book[:, 1], book[:, 3]), grid_ts)
+
+
+def delayed_rows(t_us: np.ndarray, delay_s: int) -> tuple[np.ndarray, np.ndarray]:
+    """Return, for each row, the row delay_s earlier, and whether it exists.
+
+    Used to feed a model features that are delay_s seconds old, as if they
+    reached it late. t_us is sorted; rows can be missing (dropped seconds), so
+    a row has a delayed source only when t - delay_s is itself a row.
+    """
+    want = t_us - delay_s * US_PER_S
+    source = np.minimum(np.searchsorted(t_us, want), len(t_us) - 1)
+    return source, t_us[source] == want

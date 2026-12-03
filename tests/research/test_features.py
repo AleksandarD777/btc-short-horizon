@@ -4,6 +4,7 @@ import pytest
 from research.features import (
     FEATURE_LOOKBACK_S,
     VOL_FEATURE_LOOKBACK_S,
+    delayed_rows,
     imbalance_on_grid,
     log_return_bp,
     ofi_events,
@@ -94,3 +95,13 @@ def test_trailing_mean_needs_every_value_in_the_window():
     assert np.isnan(out[:2]).all()  # no full window yet
     assert np.isnan(out[3:6]).all()  # window holds the missing value
     assert out[6] == 6.0
+
+
+def test_delayed_rows_point_exactly_delay_earlier():
+    # Seconds 0, 1, 2, 4, 5: second 3 was dropped.
+    t = T0 + np.array([0, 1, 2, 4, 5]) * S
+    source, ok = delayed_rows(t, 1)
+    assert ok.tolist() == [False, True, True, False, True]
+    assert (t[source[ok]] == t[ok] - S).all()
+    source, ok = delayed_rows(t, 0)
+    assert ok.all() and (source == np.arange(5)).all()
