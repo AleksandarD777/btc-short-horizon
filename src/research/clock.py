@@ -8,8 +8,8 @@ cannot look ahead.
 import numpy as np
 
 from research.features import FEATURES, VOL_FEATURES
+from research.grid import US_PER_S
 
-US_PER_S = 1_000_000
 BOUNDARY_PERIOD_S = 300  # 5 min; hourly and 15 min boundaries are multiples
 AFTER_WINDOW_S = 60
 

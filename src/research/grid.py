@@ -6,7 +6,8 @@ ts_local <= t (the information boundary). Pure numpy; scripts do the I/O.
 
 import numpy as np
 
-US_PER_S = 1_000_000
+US_PER_S = 1_000_000  # timestamps are int64 microseconds UTC everywhere
+US_PER_HOUR = 3600 * US_PER_S
 
 
 def grid_times(start_us: int, end_us: int) -> np.ndarray:

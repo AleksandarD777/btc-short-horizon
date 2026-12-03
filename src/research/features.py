@@ -9,9 +9,7 @@ Pure numpy; scripts/build_features.py does the hour-by-hour I/O.
 
 import numpy as np
 
-from research.grid import mid_asof
-
-US_PER_S = 1_000_000
+from research.grid import US_PER_S, mid_asof
 
 # Longest lookback per feature, in seconds. build_features.py refuses to run
 # if any of these exceeds the gap mask's feature window (config/research.toml).

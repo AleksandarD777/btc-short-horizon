@@ -39,6 +39,7 @@ from research.gaps import (
     seams,
     union_us,
 )
+from research.grid import US_PER_S
 from research.quality import (
     BookSync,
     add_latency,
@@ -88,7 +89,7 @@ PERCENTILES = [50, 90, 99, 99.9]
 # A repeat of an ID across an hour edge is checked against the last 5 min of
 # the previous hour only: repeats far apart in time would be a different bug,
 # and carrying a whole busy hour (up to 4 M perp quotes) doubles memory.
-CARRY_US = 5 * 60 * 1_000_000
+CARRY_US = 5 * 60 * US_PER_S
 # Late delivery: rows more than 1 s behind the exchange; late rows less than
 # 5 s apart form one episode.
 LATE_MS = 1000
@@ -293,7 +294,7 @@ def build_markdown(period, start_us, end_us, results, gaps, checks, events) -> s
         if g.start_us < start_us:
             continue  # the restart that ends where continuous capture begins
         out.append(
-            f"| {us_text(g.start_us)}.{g.start_us % 1_000_000 // 1000:03d} | "
+            f"| {us_text(g.start_us)}.{g.start_us % US_PER_S // 1000:03d} | "
             f"{(g.end_us - g.start_us) / 1e6:.1f} s | {g.kind} | {g.detail[:90]} |"
         )
     out.append(

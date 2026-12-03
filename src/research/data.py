@@ -22,6 +22,7 @@ import pyarrow as pa
 import pyarrow.parquet as pq
 
 from collector.schemas import SCHEMAS
+from research.grid import US_PER_HOUR, US_PER_S
 from research.validation import refuse_holdout
 
 REPO_DIR = Path(__file__).resolve().parents[2]
@@ -31,7 +32,6 @@ HOLDOUT_CONFIG = REPO_DIR / "config" / "holdout.toml"
 # the full data) are not overwritten.
 REPORTS_DIR = Path(os.environ.get("REPORTS_DIR", REPO_DIR / "reports"))
 EPOCH = datetime(1970, 1, 1, tzinfo=UTC)
-US_PER_HOUR = 3_600_000_000
 
 
 @dataclass(frozen=True)
@@ -204,7 +204,7 @@ def window_from_args(args, period: Period, now_us: int, settle_s: int):
     narrowed by --start / --end, and never past the cutoff unless --holdout.
     """
     start_us = period.start_us
-    end_us = min(now_us - settle_s * 1_000_000, period.stop_us)
+    end_us = min(now_us - settle_s * US_PER_S, period.stop_us)
     if args.start:
         start_us = max(start_us, datetime_to_us(datetime.fromisoformat(args.start)))
     if args.end:

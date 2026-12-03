@@ -23,7 +23,7 @@ import pyarrow.parquet as pq
 
 from research.data import US_PER_HOUR, iter_hours, load_period
 from research.explore import per_second
-from research.grid import mid_asof
+from research.grid import US_PER_S, mid_asof
 
 STEP_US = 100_000  # 100 ms steps for the lead-lag
 
@@ -46,8 +46,10 @@ def mid_on_steps(data_dir, venue, steps_us, start_us, end_us) -> np.ndarray:
 
 def activity(data_dir: Path, first_s: int, n_s: int) -> dict[str, np.ndarray]:
     """Return spot trades/s, volume and signed flow per second of trade time T."""
-    sums = {"trades": [], "volume": [], "signed": []}
-    start_us, end_us = first_s * 1_000_000, (first_s + n_s) * 1_000_000
+    # Running totals, like build_features: one full-length array per measure,
+    # not one per hour, so memory stays flat however long the period is.
+    sums = {name: np.zeros(n_s) for name in ["trades", "volume", "signed"]}
+    start_us, end_us = first_s * US_PER_S, (first_s + n_s) * US_PER_S
     # T is ~0.1 s before ts_local, so read one hour more on each side.
     for _, rows in iter_hours(
         data_dir,
@@ -61,10 +63,10 @@ def activity(data_dir: Path, first_s: int, n_s: int) -> dict[str, np.ndarray]:
         qty = rows["qty"].to_numpy()
         # The buyer is the taker when the buyer is not the maker.
         sign = np.where(rows["is_buyer_maker"].to_numpy(), -1.0, 1.0)
-        sums["trades"].append(per_second(t, None, first_s, n_s))
-        sums["volume"].append(per_second(t, qty, first_s, n_s))
-        sums["signed"].append(per_second(t, qty * sign, first_s, n_s))
-    return {k: np.sum(v, axis=0) for k, v in sums.items()}
+        sums["trades"] += per_second(t, None, first_s, n_s)
+        sums["volume"] += per_second(t, qty, first_s, n_s)
+        sums["signed"] += per_second(t, qty * sign, first_s, n_s)
+    return sums
 
 
 def main() -> int:
@@ -76,7 +78,7 @@ def main() -> int:
         raise SystemExit("grid_1s.parquet reaches the holdout cutoff; rebuild it")
     first, last = int(grid_ts[0]), int(grid_ts[-1])
 
-    first_s = first // 1_000_000
+    first_s = first // US_PER_S
     series = activity(data_dir, first_s, len(grid_ts))
     columns = {"t_s": np.arange(first_s, first_s + len(grid_ts), dtype=np.int64)}
     pq.write_table(

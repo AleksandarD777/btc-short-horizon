@@ -16,6 +16,7 @@ import numpy as np
 import pyarrow as pa
 
 from research.data import REPO_DIR
+from research.grid import US_PER_S
 
 KNOWN_GAPS = REPO_DIR / "config" / "known_gaps.toml"
 # One stream per connection whose rows mark when that connection was live.
@@ -25,7 +26,6 @@ CONNECTION_STREAMS = {
     "um_public": ("binance_um", "bookTicker"),
     "um_market": ("binance_um", "markPrice"),
 }
-US_PER_S = 1_000_000
 # Why a grid point was dropped: its feature window, label window, or both
 # touch a gap; or (4) a row delivered late sits in its windows. 0 means kept.
 DROP_REASONS = {0: "", 1: "feature", 2: "label", 3: "both", 4: "late delivery"}

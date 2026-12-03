@@ -31,6 +31,7 @@ from research.data import (
     load_period,
     read_window,
 )
+from research.grid import US_PER_S
 
 OUT_DIR = REPO_DIR / "sample_data"
 DERIVED_FILES = [
@@ -62,7 +63,7 @@ def copy_derived(data_dir: Path, out: Path) -> None:
     for name in DERIVED_FILES:
         source = data_dir / "derived" / name
         t = pq.read_table(source, columns=["t_s" if "activity" in name else "t"])
-        last_us = t.column(0)[-1].as_py() * (1_000_000 if "activity" in name else 1)
+        last_us = t.column(0)[-1].as_py() * (US_PER_S if "activity" in name else 1)
         if last_us >= cutoff:
             raise SystemExit(f"{name} reaches the holdout cutoff; rebuild it")
         shutil.copyfile(source, out / "derived" / name)

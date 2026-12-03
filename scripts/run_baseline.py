@@ -19,6 +19,7 @@ from research import plots
 from research.data import REPORTS_DIR, load_model_rows, load_period
 from research.features import FEATURES
 from research.gaps import us_label
+from research.grid import US_PER_HOUR
 from research.metrics import all_metrics, directional_accuracy
 from research.models import fit_models
 from research.settings import label_window_s, load_research_config, ridge_alpha
@@ -29,7 +30,7 @@ MODELS = ["zero", "naive perp beta", "ridge"]  # names as in fit_models
 
 def utc_day(t_us: np.ndarray) -> np.ndarray:
     """Return the UTC date of each timestamp as 'DD Mon'."""
-    days = t_us // 86_400_000_000
+    days = t_us // (24 * US_PER_HOUR)
     labels = {
         d: datetime.fromtimestamp(d * 86400, tz=UTC).strftime("%d %b")
         for d in np.unique(days)

@@ -6,6 +6,8 @@ import math
 
 import numpy as np
 
+from research.grid import US_PER_HOUR
+
 
 def newey_west_test(d: np.ndarray, lag: int) -> dict:
     """Return the mean of d, its Newey-West standard error, t and two-sided p.
@@ -54,9 +56,6 @@ def block_bootstrap_ratio(
     draws = (weights @ num) / (weights @ den)
     lo, hi = np.percentile(draws, [2.5, 97.5])
     return float(num.sum() / den.sum()), float(lo), float(hi)
-
-
-US_PER_HOUR = 3_600_000_000
 
 
 def compare_losses(y, pred_a, pred_b, t_us, lag, n_boot, rng) -> dict:

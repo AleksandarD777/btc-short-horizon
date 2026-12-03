@@ -38,7 +38,7 @@ from research.gaps import (
     seams,
     us_label,
 )
-from research.grid import grid_times, late_flag, mid_asof, targets
+from research.grid import US_PER_HOUR, grid_times, late_flag, mid_asof, targets
 from research.settings import (
     check_lookbacks,
     feature_window_s,
@@ -72,7 +72,7 @@ def build_mid(data_dir: Path, start_us: int, end_us: int, holdout: bool):
         ["bid_px", "ask_px", "run_id", "conn_id"],
         holdout=holdout,
     ):
-        hour_end = min(hour + 3_600_000_000, end_us)
+        hour_end = min(hour + US_PER_HOUR, end_us)
         grid = grid_times(max(hour, start_us), hour_end)
         if rows.num_rows:
             segments += hour_segments(rows)

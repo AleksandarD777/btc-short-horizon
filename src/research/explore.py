@@ -4,6 +4,8 @@ lead-lag, and the boundary event study. Pure numpy; scripts do the I/O.
 
 import numpy as np
 
+from research.grid import US_PER_S
+
 QUANTILES = [0.01, 0.05, 0.25, 0.5, 0.75, 0.95, 0.99]
 
 
@@ -84,7 +86,7 @@ def is_funding(boundary_s: int) -> bool:
 
 def per_second(ts_us: np.ndarray, weights, first_s: int, n_s: int) -> np.ndarray:
     """Sum weights (or count rows) into 1 s bins [first_s, first_s + n_s)."""
-    index = ts_us // 1_000_000 - first_s
+    index = ts_us // US_PER_S - first_s
     inside = (index >= 0) & (index < n_s)
     w = None if weights is None else weights[inside]
     return np.bincount(index[inside], weights=w, minlength=n_s).astype(float)

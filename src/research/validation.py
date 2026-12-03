@@ -11,7 +11,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
-US_PER_S = 1_000_000
+from research.grid import US_PER_S
 
 
 @dataclass(frozen=True)

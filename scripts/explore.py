@@ -38,6 +38,7 @@ from research.explore import (
 )
 from research.features import FEATURES
 from research.gaps import us_label
+from research.grid import US_PER_S
 
 FIGURE_DIR = REPORTS_DIR / "figures"
 HORIZONS_S = [5, 30]
@@ -91,7 +92,7 @@ def lead_lag(grid: dict, mids: pa.Table) -> tuple[np.ndarray, np.ndarray]:
     first = int(grid["t"][0])
     steps = mids["t"].to_numpy()
     # A 100 ms step is usable when its 1 s grid point was kept by the mask.
-    keep = grid["keep"][(steps - first) // 1_000_000]
+    keep = grid["keep"][(steps - first) // US_PER_S]
     returns = {}
     for venue, column in [("binance_spot", "spot_mid"), ("binance_um", "perp_mid")]:
         r = log_returns_bp(mids[column].to_numpy())
@@ -107,7 +108,7 @@ def load_series(data_dir: Path, grid: dict) -> tuple[dict, pa.Table]:
     """Read the per-second activity and the 100 ms mids (build_series.py)."""
     act = pq.read_table(data_dir / "derived" / "activity_1s.parquet")
     mids = pq.read_table(data_dir / "derived" / "mids_100ms.parquet")
-    first_s = int(grid["t"][0]) // 1_000_000
+    first_s = int(grid["t"][0]) // US_PER_S
     if act["t_s"][0].as_py() != first_s or len(act) != len(grid["t"]):
         raise SystemExit("activity_1s and the grid are out of step; rebuild series")
     series = {c: act[c].to_numpy() for c in ["trades", "volume", "signed"]}
@@ -116,7 +117,7 @@ def load_series(data_dir: Path, grid: dict) -> tuple[dict, pa.Table]:
 
 def boundaries(grid: dict) -> dict[str, np.ndarray]:
     """Return boundary seconds per class whose whole window has no masked second."""
-    first_s = int(grid["t"][0]) // 1_000_000
+    first_s = int(grid["t"][0]) // US_PER_S
     kept_s = grid["keep"]
     candidates = np.arange(
         -(-(first_s + BEFORE_S) // 60) * 60,
@@ -142,7 +143,7 @@ def event_study(grid: dict, series: dict, events: dict, rng) -> tuple:
     boundaries, which sit at the same seconds of the minute; the :30 placebo
     is kept only as a rough check on the minute class.
     """
-    first_s = int(grid["t"][0]) // 1_000_000
+    first_s = int(grid["t"][0]) // US_PER_S
     # Every class twice: all events, and only those whose window holds no
     # funding settlement (for hourly: the 00, 08 and 16 UTC boundaries).
     groups = {}
