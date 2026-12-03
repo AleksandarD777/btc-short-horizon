@@ -10,10 +10,12 @@ Everything is frozen before this runs: features, the ridge alphas and θ come
 from config/, the models are the ones the walk-forward evaluated. The models
 are trained once on all pre-holdout rows (stopping purge + embargo before the
 cutoff) and scored once on the holdout. Writes reports/holdout.md with the
-commit it ran on. Refuses to run without --holdout.
+commit it ran on, and the headline numbers to reports/holdout_key.json for
+the notebook. Refuses to run without --holdout.
 """
 
 import argparse
+import json
 import os
 import subprocess
 import sys
@@ -35,7 +37,7 @@ from research.features import FEATURES, VOL_FEATURES
 from research.gaps import us_label
 from research.metrics import all_metrics
 from research.models import fit_models, walk_forward_pair
-from research.report import ci, metric_table, utc_day
+from research.report import ci, key_results, metric_table, utc_day
 from research.settings import load_research_config, ridge_alphas
 from research.stats import compare_pooled
 from research.validation import holdout_fold, split
@@ -81,7 +83,7 @@ def clock_and_costs(inp, fold, cfg, alphas, theta, rng) -> dict:
         name: break_even(pooled["y"], pooled[key], pooled["t"], theta, N_BOOT, rng)
         for key, name in [("a", "ridge"), ("b", "ridge + clock")]
     }
-    return {"clock": clock, "costs": costs}
+    return {"clock": clock, "costs": costs, "pooled": pooled}
 
 
 def size(rows, fold, cfg, alphas, rng) -> dict:
@@ -97,6 +99,7 @@ def size(rows, fold, cfg, alphas, rng) -> dict:
         ),
         "near": compare_pooled(pooled, near, NW_LAG, N_BOOT, rng),
         "flag_bp": float(infos[0]["raw_coef"][-1]),
+        "pooled": pooled,
     }
 
 
@@ -183,6 +186,13 @@ def main() -> int:
     ).stdout.strip()
     text = markdown(results, sizes, rows, fold, thetas, commit)
     (REPORTS_DIR / "holdout.md").write_text(text, encoding="utf-8")
+    # The headline numbers, computed exactly as for the walk-forward column of
+    # the notebook's overview table.
+    pooled = {f"y{h}": results[h]["pooled"] for h in horizons}
+    pooled["abs_y5"] = sizes["pooled"]
+    named = {f"y{h}": thetas[h] for h in horizons}
+    key = key_results(pooled, named, NW_LAG, N_BOOT, rng)
+    (REPORTS_DIR / "holdout_key.json").write_text(json.dumps(key, indent=1) + "\n")
     print(text)
     return 0
 
