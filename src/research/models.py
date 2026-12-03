@@ -84,9 +84,10 @@ def walk_forward_pair(x_a, x_b, y, t, folds, cfg, beta_column, alphas):
 
     Both ridges see exactly the same rows, folds and winsor bounds; only the
     columns and their alphas (alphas = (alpha_a, alpha_b)) differ. Returns
-    forecasts, y, t, fold index and per-fold fit info of the x_b ridge.
+    forecasts, y, t, fold index and per-fold fit info of the x_b ridge. Also
+    returns the naive one-feature forecast fitted with x_a, as a benchmark.
     """
-    out = {"a": [], "b": [], "y": [], "t": [], "fold": []}
+    out = {"a": [], "b": [], "naive": [], "y": [], "t": [], "fold": []}
     infos = []
     for fold in folds:
         train, test = split(t, fold)
@@ -96,6 +97,7 @@ def walk_forward_pair(x_a, x_b, y, t, folds, cfg, beta_column, alphas):
         fit_b, info = fit_models(x_b[train], y[train], cfg, beta_column, alphas[1])
         out["a"].append(fit_a["ridge"].predict(x_a[test]))
         out["b"].append(fit_b["ridge"].predict(x_b[test]))
+        out["naive"].append(fit_a["naive perp beta"].predict(x_a[test]))
         out["y"].append(y[test])
         out["t"].append(t[test])
         out["fold"].append(np.full(int(test.sum()), fold.index))

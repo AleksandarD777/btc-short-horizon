@@ -8,7 +8,7 @@ import numpy as np
 from research.clock import NEAR, regimes
 from research.costs import break_even
 from research.grid import US_PER_HOUR
-from research.metrics import all_metrics
+from research.metrics import all_metrics, directional_accuracy
 from research.stats import compare_pooled
 
 US_PER_DAY = 24 * US_PER_HOUR
@@ -75,30 +75,61 @@ def drop_summary(reasons: np.ndarray) -> str:
     return table(["seconds", "count", "share"], rows)
 
 
-def baseline_summary(pooled: dict, thetas: dict[str, float]) -> str:
-    """Return the ridge baseline's metrics, horizons side by side."""
-    metrics = {
-        target: all_metrics(p["y"], p["a"], thetas[target])
+# Each model's out-of-sample forecast, by its key in walk_forward_pair's output.
+FORECASTS = {
+    "no move": None,
+    "naive perp beta": "naive",
+    "ridge": "a",
+    "ridge + clock": "b",
+}
+
+
+def forecast(p: dict, model: str) -> np.ndarray:
+    """Return one model's pooled forecast; 'no move' is all zeros."""
+    key = FORECASTS[model]
+    return np.zeros(len(p["y"])) if key is None else p[key]
+
+
+def model_metrics(pooled: dict, thetas: dict[str, float]) -> str:
+    """Return every metric for every model, both horizons, all test folds pooled."""
+    results = [
+        {"horizon": f"{target[1:]} s", "model": model}
+        | all_metrics(p["y"], forecast(p, model), thetas[target])
         for target, p in pooled.items()
-    }
-    zero_rmse = {t: float(np.sqrt(np.mean(p["y"] ** 2))) for t, p in pooled.items()}
-    rows = [
-        ["share of the move explained, vs. 'no move' (R²_zero)", "r2_zero", "{:.1%}"],
-        ["correlation with the move (IC, Pearson)", "ic", "{:.2f}"],
-        ["rank correlation (IC, Spearman)", "ic_spearman", "{:.2f}"],
-        ["right direction, moves above θ", "dir_acc", "{:.0%}"],
-        ["typical error, RMSE (bp)", "rmse", "{:.2f}"],
+        for model in FORECASTS
     ]
-    body = [
-        [label] + [form.format(m[key]) for m in metrics.values()]
-        for label, key, form in rows
-    ]
-    body.append(
-        ["typical error of 'no move' (bp)"] + [f"{v:.2f}" for v in zero_rmse.values()]
-    )
-    body.append(["test seconds"] + [f"{m['n']:,}" for m in metrics.values()])
-    header = [""] + [f"{t[1:]} s ahead (θ = {thetas[t]:g} bp)" for t in pooled]
-    return table(header, body)
+    return "\n".join(metric_table(results, "horizon"))
+
+
+def theta_sensitivity(pooled: dict, theta_ranges: dict[str, list[float]]) -> str:
+    """Return directional accuracy at several thresholds θ, per model."""
+    models = list(FORECASTS)[1:]
+    rows = []
+    for target, p in pooled.items():
+        for theta in theta_ranges[target]:
+            cells = []
+            for model in models:
+                accuracy, n = directional_accuracy(p["y"], forecast(p, model), theta)
+                cells.append(f"{accuracy:.1%}")
+            rows.append([f"{target[1:]} s", f"{theta:g}", f"{n:,}"] + cells)
+    return table(["horizon", "θ (bp)", "moves above θ"] + models, rows)
+
+
+def stability(pooled: dict, thetas: dict[str, float], by: str) -> str:
+    """Return the ridge's metrics per test fold or per UTC day, both horizons."""
+    results = []
+    for target, p in pooled.items():
+        if by == "fold":
+            groups = np.array([f"fold {k}" for k in p["fold"]])
+        else:
+            groups = utc_day(p["t"])
+        for g in dict.fromkeys(groups):
+            rows = groups == g
+            results.append(
+                {by: f"{target[1:]} s, {g}", "model": "ridge"}
+                | all_metrics(p["y"][rows], p["a"][rows], thetas[target])
+            )
+    return "\n".join(metric_table(results, by))
 
 
 def clock_summary(pooled: dict, lag: int, n_boot: int, rng) -> str:
