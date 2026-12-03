@@ -14,3 +14,4 @@ One line each: what the assistant got wrong, and how it was caught.
 - 3 Dec, clock: expected t = 00:59:59 to follow a 15 min boundary; the last boundary is 00:55, a 5 min one. The code was right; caught when the new test failed before any break.
 - 3 Dec, alpha: wrote a test expecting the clock flag on at 1000 s past the hour (100 s after :15, so off). The code was right; caught when the new test failed before any break.
 - 3 Dec, cleanup: a file staged earlier with git rm slipped into an unrelated commit ("Use one Newey-West lag"). Caught by checking the commit's file list before pushing; redid the two unpushed commits.
+- 3 Dec, late-delivery drop: added perp aggTrade to LATE_STREAMS but not to the streams scan_other reads, so it was never checked, and I told the user it 'added none'. Caught by the /simplify review; fixed, with an assert that every late stream is read. The drop count happened to stay the same.
