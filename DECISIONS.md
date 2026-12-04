@@ -291,3 +291,9 @@ The project felt messy, so I checked every report against the brief's required m
 ## 3 Dec: Added a feature-delay curve
 
 I first cut it as extra code. Then I wondered what a practitioner would care about first, and that is how fast the signal fades. So the same model is now fed its features up to 10 seconds late. Most of the skill is gone after one second, so speed matters below the 1-second grid I work on.
+
+---
+
+## 4 Dec: Showed model weights and forecast calibration
+
+A practitioner would ask what drives the forecast and whether its size can be trusted. So the notebook now shows each feature's weight across test periods, and how the average move compares with the forecast in ten groups. Both reuse results I already had. I did not try a tree model: it would add a dependency and tuning time, and the ridge already answers the question.
