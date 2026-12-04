@@ -8,6 +8,7 @@ Pure numpy.
 
 import numpy as np
 
+from research.explore import bin_hour_sums, bootstrap_bin_means, quantile_bins
 from research.grid import US_PER_HOUR
 from research.stats import block_bootstrap_ratio
 
@@ -44,3 +45,19 @@ def break_even(y, y_hat, t_us, theta_bp: float, n_boot: int, rng) -> dict:
     hours = t_us[trades] // US_PER_HOUR
     band = block_bootstrap_ratio(gross, np.ones(len(gross)), hours, n_boot, rng)
     return {"gross": gross, "break_even": band}
+
+
+def forecast_deciles(y, y_hat, t_us, n_bins: int, n_boot: int, rng) -> dict:
+    """Return the mean forecast and the mean actual move per forecast decile.
+
+    A well-calibrated forecast has the two equal in every decile; the actual
+    move gets a 95% band that resamples whole UTC hours.
+    """
+    bins = quantile_bins(y_hat, n_bins)
+    counts = np.bincount(bins, minlength=n_bins)
+    mean_forecast = np.bincount(bins, weights=y_hat, minlength=n_bins) / counts
+    _, hour_index = np.unique(t_us // US_PER_HOUR, return_inverse=True)
+    n_hours = int(hour_index.max()) + 1
+    sums, hour_counts = bin_hour_sums(bins, y, hour_index, n_bins, n_hours)
+    actual, _ = bootstrap_bin_means(sums, hour_counts, n_boot, rng)
+    return {"forecast": mean_forecast, "actual": actual, "n": counts}

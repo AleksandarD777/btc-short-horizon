@@ -5,7 +5,9 @@
 
 Same walk-forward, rows and in-fold fitting as run_clock.py. Rule: trade the
 sign of the forecast when |forecast| > theta (config theta_bp), hold h
-seconds. Writes reports/costs.md and reports/figures/cost_curve.png.
+seconds. Also checks the ridge forecast's calibration: mean actual move per
+forecast decile. Writes reports/costs.md, reports/figures/cost_curve.png and
+reports/figures/calibration.png.
 """
 
 import os
@@ -16,7 +18,7 @@ import numpy as np
 
 from research import plots
 from research.clock import model_inputs
-from research.costs import break_even, net_per_trade
+from research.costs import break_even, forecast_deciles, net_per_trade
 from research.data import REPORTS_DIR, US_PER_HOUR, load_model_rows, load_period
 from research.features import FEATURES, VOL_FEATURES
 from research.gaps import us_label
@@ -28,6 +30,9 @@ from research.validation import folds_from_config
 COSTS_BP = np.linspace(0, 5, 51)  # round-trip cost per trade
 N_BOOT = 1000
 SEED = 13
+# Own seed, so adding the calibration did not change the cost curve's draws.
+CALIBRATION_SEED = 14
+N_DECILES = 10
 MODELS = {"a": "ridge", "b": "ridge + clock"}
 
 ASSUMPTIONS = [
@@ -54,7 +59,7 @@ ASSUMPTIONS = [
 ]
 
 
-def costs_for(rows: dict, h: int, folds, cfg, theta, alphas, rng) -> dict:
+def costs_for(rows: dict, h: int, folds, cfg, theta, alphas, rng, cal_rng) -> dict:
     """Return trades and the break-even cost for both models at one horizon."""
     inp = model_inputs(rows, f"y{h}")
     pooled, _ = walk_forward_pair(
@@ -62,6 +67,9 @@ def costs_for(rows: dict, h: int, folds, cfg, theta, alphas, rng) -> dict:
     )
     test_hours = len(np.unique(pooled["t"] // US_PER_HOUR))
     out = {"n_test": len(pooled["y"]), "test_hours": test_hours}
+    out["calibration"] = forecast_deciles(
+        pooled["y"], pooled["a"], pooled["t"], N_DECILES, N_BOOT, cal_rng
+    )
     for key, name in MODELS.items():
         result = break_even(pooled["y"], pooled[key], pooled["t"], theta, N_BOOT, rng)
         gross = result["gross"]
@@ -104,6 +112,27 @@ def markdown(results: dict, rows: dict, folds, thetas: dict) -> str:
         "cost, so the break-even cost is the mean gross PnL per trade.\n"
     )
     out.append("![Break-even cost curve](reports/figures/cost_curve.png)\n")
+    out.append("### Calibration of the ridge forecast\n")
+    out.append(
+        "Test seconds sorted into ten equal groups by the ridge forecast; for each, "
+        "the mean forecast and the mean move that followed (95% band, whole "
+        "hours resampled). Equal values mean the forecast's size can be taken "
+        "at face value.\n"
+    )
+    for h, res in results.items():
+        c = res["calibration"]
+        mean, lo, hi = c["actual"]
+        out.append(f"\n**y{h}** (θ = {thetas[h]:g} bp)\n")
+        out.append(
+            "| decile | seconds | mean forecast (bp) | mean actual (bp) [95% CI] |"
+        )
+        out.append("|---|---|---|---|")
+        for k in range(len(mean)):
+            out.append(
+                f"| {k + 1} | {c['n'][k]:,} | {c['forecast'][k]:+.3f} "
+                f"| {mean[k]:+.3f} [{lo[k]:+.3f}, {hi[k]:+.3f}] |"
+            )
+    out.append("\n![Calibration](reports/figures/calibration.png)\n")
     return "\n".join(out) + "\n"
 
 
@@ -115,13 +144,16 @@ def main() -> int:
     horizons = config["horizons_s"]
     thetas = {h: config["theta_bp"][str(h)] for h in horizons}
     rng = np.random.default_rng(SEED)
+    cal_rng = np.random.default_rng(CALIBRATION_SEED)
 
     rows = load_model_rows(
         data_dir, load_period().cutoff_us, horizons, FEATURES + VOL_FEATURES
     )
     folds = folds_from_config(rows["t"], config)
     results = {
-        h: costs_for(rows, h, folds, cfg, thetas[h], ridge_alphas(config, f"y{h}"), rng)
+        h: costs_for(
+            rows, h, folds, cfg, thetas[h], ridge_alphas(config, f"y{h}"), rng, cal_rng
+        )
         for h in horizons
     }
     curves = {
@@ -134,6 +166,10 @@ def main() -> int:
     plots.cost_curve(COSTS_BP, curves).savefig(
         REPORTS_DIR / "figures" / "cost_curve.png", dpi=110
     )
+    plots.calibration(
+        {f"y{h}": res["calibration"] for h, res in results.items()},
+        {f"y{h}": thetas[h] for h in horizons},
+    ).savefig(REPORTS_DIR / "figures" / "calibration.png", dpi=110)
     text = markdown(results, rows, folds, thetas)
     (REPORTS_DIR / "costs.md").write_text(text, encoding="utf-8")
     print(text)

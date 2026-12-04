@@ -24,3 +24,16 @@ def test_a_rule_that_never_trades_has_no_break_even():
     out = break_even(y, np.array([0.5, -0.5]), np.array([0, 1]), 1.0, 10, None)
     assert len(out["gross"]) == 0
     assert np.isnan(out["break_even"]).all()
+
+
+def test_forecast_deciles_match_a_perfect_forecast():
+    from research.costs import forecast_deciles
+
+    rng = np.random.default_rng(0)
+    y = rng.normal(size=200)
+    t_us = np.arange(200) * 60_000_000  # one row a minute: several hours
+    out = forecast_deciles(y, y, t_us, 4, 50, rng)
+    # A perfect forecast: actual equals forecast in each bin, bins in order.
+    assert np.allclose(out["actual"][0], out["forecast"])
+    assert np.all(np.diff(out["forecast"]) > 0)
+    assert out["n"].tolist() == [50, 50, 50, 50]

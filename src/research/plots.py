@@ -329,3 +329,43 @@ def feature_delay(delays_s: list[int], r2: dict[str, list[float]]) -> Figure:
         ax.grid(True, alpha=0.3)
     fig.suptitle("How fast the signal fades: the same model fed older features")
     return fig
+
+
+def calibration(panels: dict[str, dict], theta_bp: dict[str, float]) -> Figure:
+    """Plot mean actual move against mean forecast per forecast decile."""
+    fig = Figure(figsize=(11, 4), layout="constrained")
+    axes = np.atleast_1d(fig.subplots(1, len(panels)))
+    for ax, (title, d) in zip(axes, panels.items(), strict=True):
+        mean, lo, hi = d["actual"]
+        ax.errorbar(
+            d["forecast"],
+            mean,
+            yerr=[mean - lo, hi - mean],
+            fmt="o",
+            color="C0",
+            capsize=3,
+            label="mean actual move, 95% band",
+        )
+        edge = np.abs(np.concatenate([d["forecast"], lo, hi])).max() * 1.1
+        ax.plot(
+            [-edge, edge],
+            [-edge, edge],
+            color="grey",
+            ls="--",
+            lw=0.8,
+            label="actual = forecast",
+        )
+        for side in (-1, 1):
+            ax.axvline(side * theta_bp[title], color="C1", ls=":", lw=1)
+        ax.axhline(0, color="black", lw=0.5)
+        ax.axvline(0, color="black", lw=0.5)
+        ax.set_xlabel("Mean forecast in the decile (bp)")
+        ax.set_ylabel("Mean actual move (bp)")
+        ax.set_title(f"{title} (dotted: ±θ, the trading threshold)", fontsize="medium")
+        ax.grid(True, alpha=0.3)
+        ax.legend(fontsize="small")
+    fig.suptitle(
+        "Ridge forecast by decile vs the move that followed "
+        "(out of sample, 95% bands resampling whole hours)"
+    )
+    return fig
