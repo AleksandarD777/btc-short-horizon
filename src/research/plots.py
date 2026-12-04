@@ -355,13 +355,18 @@ def calibration(panels: dict[str, dict], theta_bp: dict[str, float]) -> Figure:
             lw=0.8,
             label="actual = forecast",
         )
-        for side in (-1, 1):
-            ax.axvline(side * theta_bp[title], color="C1", ls=":", lw=1)
+        # Same scale on both axes, so the diagonal is at 45 degrees. θ is
+        # named in the title: it lies beyond every decile's mean forecast.
+        ax.set_xlim(-edge, edge)
+        ax.set_ylim(-edge, edge)
+        ax.set_aspect("equal")
         ax.axhline(0, color="black", lw=0.5)
         ax.axvline(0, color="black", lw=0.5)
         ax.set_xlabel("Mean forecast in the decile (bp)")
         ax.set_ylabel("Mean actual move (bp)")
-        ax.set_title(f"{title} (dotted: ±θ, the trading threshold)", fontsize="medium")
+        ax.set_title(
+            f"{title} (trading threshold θ = {theta_bp[title]:g} bp)", fontsize="medium"
+        )
         ax.grid(True, alpha=0.3)
         ax.legend(fontsize="small")
     fig.suptitle(
