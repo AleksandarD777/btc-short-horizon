@@ -26,14 +26,14 @@ def test_a_rule_that_never_trades_has_no_break_even():
     assert np.isnan(out["break_even"]).all()
 
 
-def test_forecast_deciles_match_a_perfect_forecast():
+def test_forecast_deciles_compare_actual_moves_with_forecasts():
     from research.costs import forecast_deciles
 
     rng = np.random.default_rng(0)
-    y = rng.normal(size=200)
+    y_hat = rng.normal(size=200)
+    y = 2 * y_hat  # moves are twice the forecast: actual must be, too
     t_us = np.arange(200) * 60_000_000  # one row a minute: several hours
-    out = forecast_deciles(y, y, t_us, 4, 50, rng)
-    # A perfect forecast: actual equals forecast in each bin, bins in order.
-    assert np.allclose(out["actual"][0], out["forecast"])
-    assert np.all(np.diff(out["forecast"]) > 0)
+    out = forecast_deciles(y, y_hat, t_us, 4, 50, rng)
+    assert np.allclose(out["actual"][0], 2 * out["forecast"])
+    assert np.all(np.diff(out["forecast"]) > 0)  # bins in forecast order
     assert out["n"].tolist() == [50, 50, 50, 50]
