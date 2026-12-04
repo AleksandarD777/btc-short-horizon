@@ -76,15 +76,18 @@ The code refuses to read holdout rows otherwise.
 - **The baseline** (a ridge regression on imbalance, order flow, recent returns
   and the futures-spot gap) explains about 6% of the 5-second move and 1% of the
   30-second move, compared with predicting no move. It holds in every test
-  period. It is short-lived: fed one second late, the model loses about two thirds
-  of its skill. Details: `reports/baseline.md`.
+  period. The book imbalance on both venues does most of the work, and the large
+  weights keep their sign in every period. It is short-lived: fed one second late,
+  the model loses about two thirds of its skill. Details: `reports/baseline.md`.
 - **The clock** adds nothing to the direction forecast. The result holds whether
   the model shrinks its weights a lot or a little. Details: `reports/clock.md`.
 - **Polymarket.** No sign of anyone pushing the price before short-bet settlement.
   For hourly bets there are too few events to tell.
 - **What it is worth.** Trading the forecast breaks even at a round-trip cost of
   about 1 to 1.5 bp, with no delay. A retail taker pays about 5 bp, so it is only
-  useful to a market maker. Details: `reports/costs.md`.
+  useful to a market maker. The 5-second forecast's size can be taken at face
+  value: on average, the move that follows matches it. But it is rarely big enough
+  to trade on, so the rule trades only its far tail. Details: `reports/costs.md`.
 - **Holdout.** Evaluated once at the end: `reports/holdout.md`.
 
 The weighted mid price is not a separate feature: its distance from the mid
