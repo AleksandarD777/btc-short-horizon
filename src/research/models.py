@@ -84,7 +84,8 @@ def walk_forward_pair(x_a, x_b, y, t, folds, cfg, beta_column, alphas):
 
     Both ridges see exactly the same rows, folds and winsor bounds; only the
     columns and their alphas (alphas = (alpha_a, alpha_b)) differ. Returns
-    forecasts, y, t, fold index and per-fold fit info of the x_b ridge. Also
+    forecasts, y, t, fold index and per-fold fit info of the x_b ridge
+    (plus the x_a ridge's standardised coefficients, coef_a). Also
     returns the naive one-feature forecast fitted with x_a, as a benchmark.
     """
     out = {"a": [], "b": [], "naive": [], "y": [], "t": [], "fold": []}
@@ -93,7 +94,7 @@ def walk_forward_pair(x_a, x_b, y, t, folds, cfg, beta_column, alphas):
         train, test = split(t, fold)
         if not test.any():
             continue
-        fit_a, _ = fit_models(x_a[train], y[train], cfg, beta_column, alphas[0])
+        fit_a, info_a = fit_models(x_a[train], y[train], cfg, beta_column, alphas[0])
         fit_b, info = fit_models(x_b[train], y[train], cfg, beta_column, alphas[1])
         out["a"].append(fit_a["ridge"].predict(x_a[test]))
         out["b"].append(fit_b["ridge"].predict(x_b[test]))
@@ -106,6 +107,7 @@ def walk_forward_pair(x_a, x_b, y, t, folds, cfg, beta_column, alphas):
             info
             | {
                 "fold": fold.index,
+                "coef_a": info_a["coef"],
                 # Clock terms in y units: change in forecast (bp) per unit of
                 # the raw column, undoing the scaler.
                 "raw_coef": info["coef"] / scaler.scale_,

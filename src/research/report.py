@@ -181,3 +181,26 @@ def overview(walk: dict, holdout: dict | None) -> str:
         for label, value in walk.items()
     ]
     return table(["", "walk-forward", "holdout"], rows)
+
+
+def coefficients(
+    infos: dict[str, list[dict]], names: list[str], key: str, first: int = 0
+) -> str:
+    """Return each term's standardised weight across folds, horizons side by side.
+
+    infos[target] is walk_forward_pair's per-fold info; key is "coef_a" for
+    the ridge or "coef" for the ridge + clock. names label the columns to
+    show, starting at column first of that model's design matrix. Features
+    are standardised, so a weight is bp of forecast per standard deviation.
+    """
+    cells = {}
+    for target, folds in infos.items():
+        # One row per fold, one column per term.
+        w = np.array([info[key][first : first + len(names)] for info in folds])
+        cells[target] = [
+            f"{w[:, j].mean():+.2f} [{w[:, j].min():+.2f}, {w[:, j].max():+.2f}]"
+            for j in range(len(names))
+        ]
+    header = ["term"] + [f"{t[1:]} s: mean [lowest, highest]" for t in infos]
+    rows = [[n] + [cells[t][j] for t in infos] for j, n in enumerate(names)]
+    return table(header, rows)

@@ -15,6 +15,8 @@ AFTER_WINDOW_S = 60
 
 # Baseline features the flag interacts with (DECISIONS, "Simplified the scope").
 INTERACT_WITH = ["spot_imbalance", "perp_imbalance", "spot_ofi_1s", "perp_ofi_1s"]
+# Names of the columns add_clock appends, in order.
+CLOCK_TERMS = ["flag"] + [f"flag × {c}" for c in INTERACT_WITH]
 
 
 def after_boundary(

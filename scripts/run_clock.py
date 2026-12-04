@@ -19,6 +19,7 @@ import numpy as np
 from research import plots
 from research.clock import (
     AFTER_WINDOW_S,
+    CLOCK_TERMS,
     INTERACT_WITH,
     NEAR,
     after_boundary,
@@ -40,7 +41,6 @@ N_BOOT = 1000
 SEED = 11
 # Sensitivity: the same alpha for both models at both ends of the range.
 SENSITIVITY_ALPHAS = [1.0, 10_000.0]
-CLOCK_TERMS = ["flag"] + [f"flag × {c}" for c in INTERACT_WITH]
 
 
 def compare(pooled: dict, rows: np.ndarray, rng) -> dict:
