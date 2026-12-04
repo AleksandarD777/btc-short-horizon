@@ -85,9 +85,10 @@ The code refuses to read holdout rows otherwise.
   For hourly bets there are too few events to tell.
 - **What it is worth.** Trading the forecast breaks even at a round-trip cost of
   about 1 to 1.5 bp, with no delay. A retail taker pays about 5 bp, so it is only
-  useful to a market maker. The 5-second forecast's size can be taken at face
-  value: on average, the move that follows matches it. But it is rarely big enough
-  to trade on, so the rule trades only its far tail. Details: `reports/costs.md`.
+  useful to a market maker. The 5-second forecast's size is close to right: on
+  average, the move that follows is about as big as forecast. But it is rarely big
+  enough to trade on, so the rule trades only its far tail. Details:
+  `reports/costs.md`.
 - **Holdout.** Evaluated once at the end: `reports/holdout.md`.
 
 The weighted mid price is not a separate feature: its distance from the mid
