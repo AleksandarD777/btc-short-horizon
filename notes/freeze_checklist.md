@@ -5,7 +5,10 @@ Run in order. Each research step under the memory cap:
 
 1. **Stop the collector** at 08:00 UTC: `systemctl --user stop raven-collector`.
    Check the last files are complete (status.py), add any new gap to
-   `config/known_gaps.toml`.
+   `config/known_gaps.toml`. Comment out the two `notify.sh` lines in
+   `crontab -e`, or the every-minute check alerts on the silent streams.
+   (6 Dec: stopped late, at 09:42; harmless, the pipeline ignores data after
+   `collection_stop`.)
 2. **Full pipeline on all pre-holdout data:** `scripts/run_pipeline.py`
    (from raw: quality report, grid, features, series, exploration, alpha check,
    baseline, clock, costs). If the alpha check fails, accept the alphas it
@@ -27,7 +30,9 @@ Run in order. Each research step under the memory cap:
    notebook's holdout column) as the last substantive commit. Push.
 8. After that only text: README, notebook, AI_USAGE. No code or config change
    that would affect results.
-   - Re-execute the notebook (it reads the sample and `reports/holdout.md`).
+   - Re-execute the notebook (it reads the sample and `reports/holdout.md`),
+     then `uv run ruff format notebooks/report.ipynb`: the generator's cells
+     are not ruff-formatted.
    - **Re-read every claim**, not just the numbers, in the notebook text, the
      README findings and the "results at a glance" list, against the final
      reports. The text was written on 2 Dec data, and 3 Dec already changed the
