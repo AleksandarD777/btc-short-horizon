@@ -140,7 +140,7 @@ def markdown(results: dict, folds, rows: dict, config: dict, alphas: dict) -> st
         "ridge alpha per horizon (reports/alpha.md): "
         + ", ".join(f"y{h} {a:g}" for h, a in alphas.items())
         + ". "
-        "Metrics on raw y, out of sample only. Preliminary: rerun at freeze.\n"
+        "Metrics on raw y, out of sample only.\n"
     )
     out.append("| fold | train until | test from | test to |")
     out.append("|---|---|---|---|")

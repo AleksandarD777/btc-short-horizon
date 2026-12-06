@@ -433,8 +433,7 @@ def main() -> int:
 
     period_text = (
         f"Kept grid points from {us_label(int(grid['t'][0]))} to "
-        f"{us_label(int(grid['t'][-1]))} ({kept.sum():,} of {len(kept):,}). "
-        "Rerun at freeze; numbers here are preliminary."
+        f"{us_label(int(grid['t'][-1]))} ({kept.sum():,} of {len(kept):,})."
     )
     text = markdown(
         target_stats, shares, acfs, lags_ms, ccf, h1_rows, deciles, period_text

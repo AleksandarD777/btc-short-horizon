@@ -90,7 +90,7 @@ def markdown(results: dict, rows: dict, folds, thetas: dict) -> str:
         f"Rule: trade the sign of the forecast when |forecast| > θ, hold for the "
         f"horizon. Test rows from {len(folds)} walk-forward folds, "
         f"{us_label(int(rows['t'][0]))} to {us_label(int(rows['t'][-1]))} "
-        "(first 12 h are training only). Preliminary: rerun at freeze.\n"
+        "(first 12 h are training only).\n"
     )
     out.append("**Assumptions**\n")
     out += [f"- {a}" for a in ASSUMPTIONS]

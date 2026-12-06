@@ -142,7 +142,7 @@ def markdown(
         f"Diebold–Mariano: t on the squared-error difference, Newey–West lag "
         f"{NW_LAG} for the label overlap; positive favours the clock. Errors also "
         "cluster within the minute after a boundary, which lag 5 does not cover, "
-        "so the hour-block band is the one to trust. Preliminary: rerun at freeze.\n"
+        "so the hour-block band is the one to trust.\n"
     )
     for h, res in results.items():
         a_base, a_clock = res["alphas"]
