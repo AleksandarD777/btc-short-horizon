@@ -374,3 +374,42 @@ def calibration(panels: dict[str, dict], theta_bp: dict[str, float]) -> Figure:
         "(out of sample, 95% bands resampling whole hours)"
     )
     return fig
+
+
+def clock_by_second(
+    gains: dict[str, dict[int, tuple[float, float, float]]], bin_s: int, window_s: int
+) -> Figure:
+    """Plot the clock's gain per bin of seconds since the boundary, per horizon.
+
+    Gains come in as fractions and are shown in percentage points; the shaded
+    span is where the clock flag is on.
+    """
+    fig = Figure(figsize=(11, 3.4 * len(gains)), layout="constrained")
+    axes = np.atleast_1d(fig.subplots(len(gains), 1, sharex=True))
+    for ax, (target, by_bin) in zip(axes, gains.items(), strict=True):
+        starts = np.array(list(by_bin))
+        value, lo, hi = (
+            100 * np.array([g[k] for g in by_bin.values()]) for k in range(3)
+        )
+        ax.axvspan(0, window_s, color="C1", alpha=0.15, label="flag on")
+        ax.errorbar(
+            starts + bin_s / 2,
+            value,
+            yerr=[value - lo, hi - value],
+            fmt="o",
+            color="C0",
+            ms=4,
+            capsize=2,
+            label="gain, 95% band",
+        )
+        ax.axhline(0, color="black", lw=0.6)
+        ax.set_ylabel("Gain (percentage points)")
+        ax.set_title(f"{target}: above 0, the clock helps", fontsize="medium")
+        ax.grid(True, alpha=0.3)
+        ax.legend(fontsize="small", loc="upper right")
+    axes[-1].set_xlabel("Seconds since the last 5-minute boundary (s)")
+    fig.suptitle(
+        f"Clock gain in R²_zero by time since the boundary ({bin_s} s bins, "
+        "out of sample, 95% bands resampling whole hours)"
+    )
+    return fig

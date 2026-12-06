@@ -25,6 +25,7 @@ from research.clock import (
     after_boundary,
     model_inputs,
     regimes,
+    seconds_since_boundary,
 )
 from research.data import REPORTS_DIR, load_model_rows, load_period
 from research.features import FEATURES, VOL_FEATURES
@@ -39,6 +40,9 @@ from research.validation import folds_from_config
 NW_LAG = 5  # y5 rows share up to 4 s of label with their neighbours
 N_BOOT = 1000
 SEED = 11
+# Own seed for the by-second chart, so adding it left the other draws unchanged.
+BY_SECOND_SEED = 12
+BIN_S = 10  # width of a bin of seconds since the boundary
 # Sensitivity: the same alpha for both models at both ends of the range.
 SENSITIVITY_ALPHAS = [1.0, 10_000.0]
 
@@ -60,6 +64,7 @@ def direction(rows: dict, h: int, folds, cfg, theta, alphas, rng) -> dict:
     """Run baseline ridge vs ridge + clock for one horizon."""
     pooled, infos = run_pair(rows, f"y{h}", folds, cfg, alphas)
     result = {"subsets": {}, "per_fold": [], "infos": infos, "alphas": alphas}
+    result["pooled"] = pooled
     for name, sub in regimes(pooled["t"]).items():
         result["subsets"][name] = compare(pooled, sub, rng) | {
             "base": all_metrics(pooled["y"][sub], pooled["a"][sub], theta),
@@ -72,6 +77,12 @@ def direction(rows: dict, h: int, folds, cfg, theta, alphas, rng) -> dict:
             {"fold": int(fold)} | compare(pooled, in_fold & near, rng)
         )
     return result
+
+
+def gain_by_second(pooled: dict, rng) -> dict[int, tuple[float, float, float]]:
+    """Return the clock's gain on the rows in each bin of seconds since a boundary."""
+    bins = seconds_since_boundary(pooled["t"]) // BIN_S * BIN_S
+    return {int(b): compare(pooled, bins == b, rng)["gain"] for b in np.unique(bins)}
 
 
 def sensitivity(rows: dict, horizons, folds, cfg, rng) -> dict:
@@ -215,6 +226,11 @@ def markdown(
         cells = " | ".join(ci(g) for g in gains.values())
         out.append(f"| y{h} | {alpha:g} | {cells} |")
     out.append("\n![Clock gain](reports/figures/clock_gain.png)\n")
+    out.append(
+        f"The gain in each {BIN_S} s bin of seconds since the last 5 min boundary; "
+        "the flag is on in the first 60 s:\n"
+    )
+    out.append("![Clock gain by second](reports/figures/clock_by_second.png)\n")
     return "\n".join(out) + "\n"
 
 
@@ -251,6 +267,14 @@ def main() -> int:
     units = ["percentage points"] * len(results) + ["% of baseline MSE"]
     plots.clock_gain(panels, units).savefig(
         REPORTS_DIR / "figures" / "clock_gain.png", dpi=110
+    )
+    by_second_rng = np.random.default_rng(BY_SECOND_SEED)
+    by_second = {
+        f"y{h}": gain_by_second(res["pooled"], by_second_rng)
+        for h, res in results.items()
+    }
+    plots.clock_by_second(by_second, BIN_S, AFTER_WINDOW_S).savefig(
+        REPORTS_DIR / "figures" / "clock_by_second.png", dpi=110
     )
     text = markdown(results, sizes, sens, rows, folds, cfg, thetas)
     (REPORTS_DIR / "clock.md").write_text(text, encoding="utf-8")

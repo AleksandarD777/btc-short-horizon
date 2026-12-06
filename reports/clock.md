@@ -84,3 +84,7 @@ The same alpha for both ridges, so only the clock terms differ. Gain in R²_zero
 
 ![Clock gain](reports/figures/clock_gain.png)
 
+The gain in each 10 s bin of seconds since the last 5 min boundary; the flag is on in the first 60 s:
+
+![Clock gain by second](reports/figures/clock_by_second.png)
+

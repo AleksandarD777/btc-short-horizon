@@ -28,6 +28,13 @@ def after_boundary(
     return t_us % (period_s * US_PER_S) < window_s * US_PER_S
 
 
+def seconds_since_boundary(
+    t_us: np.ndarray, period_s: int = BOUNDARY_PERIOD_S
+) -> np.ndarray:
+    """Return whole seconds since the last 5 min boundary at or before t."""
+    return t_us // US_PER_S % period_s
+
+
 def boundary_kind(t_us: np.ndarray, period_s: int = BOUNDARY_PERIOD_S) -> np.ndarray:
     """Return 'hourly', '15 min' or '5 min' for the last boundary at or before t."""
     last = t_us // US_PER_S // period_s * period_s

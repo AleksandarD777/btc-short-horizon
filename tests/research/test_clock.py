@@ -1,7 +1,12 @@
 import numpy as np
 import pytest
 
-from research.clock import add_clock, after_boundary, boundary_kind
+from research.clock import (
+    add_clock,
+    after_boundary,
+    boundary_kind,
+    seconds_since_boundary,
+)
 from research.stats import block_bootstrap_ratio, newey_west_test
 
 S = 1_000_000
@@ -13,6 +18,11 @@ def test_flag_covers_the_60_seconds_from_each_5_min_boundary():
     assert after_boundary(t).tolist() == [
         False, True, True, False, False, True, True, False, True, True
     ]  # fmt: skip
+
+
+def test_seconds_since_boundary_restarts_every_5_min():
+    t = HOUR + np.array([0, 59, 60, 299, 300]) * S + 500_000  # half a second in
+    assert seconds_since_boundary(t).tolist() == [0, 59, 60, 299, 0]
 
 
 def test_boundary_kind_names_the_last_boundary():
