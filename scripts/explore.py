@@ -29,8 +29,10 @@ from research.explore import (
     boundary_class,
     cross_corr,
     distribution_stats,
+    dropped_spans,
     event_windows,
     hour_sums,
+    hourly_realised_vol,
     log_returns_bp,
     quantile_bins,
     share_above,
@@ -40,7 +42,7 @@ from research.features import FEATURES
 from research.gaps import us_label
 from research.grid import US_PER_S
 from research.settings import load_research_config
-from research.validation import refuse_holdout
+from research.validation import folds_from_config, refuse_holdout
 
 FIGURE_DIR = REPORTS_DIR / "figures"
 THETAS_BP = {5: [0.25, 0.5, 1.0, 1.5, 2.0, 3.0], 30: [0.5, 1.0, 2.0, 2.5, 3.0, 5.0]}
@@ -253,10 +255,13 @@ def fmt_q(stats: dict) -> str:
 
 
 def markdown(
-    target_stats, shares, acfs, lags_ms, ccf, h1_rows, deciles, period_text
+    target_stats, shares, acfs, lags_ms, ccf, h1_rows, deciles, period_text, market_text
 ) -> str:
     """Return reports/exploration.md."""
     out = ["## Exploration (pre-cutoff data)\n", period_text + "\n"]
+    out.append("### The market\n")
+    out.append(market_text + "\n")
+    out.append("![Market overview](reports/figures/market_overview.png)\n")
     out.append("### Targets\n")
     head = " | ".join(f"q{q * 100:g}" for q in QUANTILES)
     out.append(f"| | n | exact zeros | std (bp) | excess kurtosis | {head} |")
@@ -377,6 +382,33 @@ def main() -> int:
         FIGURE_DIR / "drops_per_hour.png", dpi=110
     )
 
+    # 0b. The market itself: price and volatility, with folds, gaps and cutoff.
+    r1 = log_returns_bp(grid["mid"])
+    minute = grid["t"] // (60 * US_PER_S)
+    # The grid is contiguous, so each minute is one run of rows.
+    minute_starts, first_row = np.unique(minute, return_index=True)
+    minute_mid = np.array(
+        [np.nanmedian(chunk) for chunk in np.split(grid["mid"], first_row[1:])]
+    )
+    vol_hours, vol_bp = hourly_realised_vol(grid["t"], r1, kept)
+    folds = folds_from_config(grid["t"][kept], config)
+    plots.market_overview(
+        minute_starts * 60 * US_PER_S,
+        minute_mid,
+        vol_hours,
+        vol_bp,
+        folds,
+        dropped_spans(grid["t"], grid["drop_reason"], "both"),
+        dropped_spans(grid["t"], grid["drop_reason"], "late delivery"),
+        period.cutoff_us,
+    ).savefig(FIGURE_DIR / "market_overview.png", dpi=110)
+    market_text = (
+        f"Spot mid between {np.nanmin(grid['mid']):,.0f} and "
+        f"{np.nanmax(grid['mid']):,.0f} USD; hourly realised volatility of the "
+        f"1 s return between {np.nanmin(vol_bp):.0f} and {np.nanmax(vol_bp):.0f} bp "
+        "per hour (kept seconds, scaled to a full hour)."
+    )
+
     # 1. Target distribution.
     horizons = config["horizons_s"]
     y = {h: np.where(kept, grid[f"y{h}"], np.nan) for h in horizons}
@@ -387,7 +419,6 @@ def main() -> int:
     )
 
     # 2. Autocorrelation, with 1 s returns to separate overlap from dependence.
-    r1 = log_returns_bp(grid["mid"])
     r1[~kept] = np.nan
     acfs = {"1 s return": autocorr(r1, MAX_ACF_LAG_S)}
     acfs |= {f"y{h}": autocorr(y[h], MAX_ACF_LAG_S) for h in horizons}
@@ -436,7 +467,15 @@ def main() -> int:
         f"{us_label(int(grid['t'][-1]))} ({kept.sum():,} of {len(kept):,})."
     )
     text = markdown(
-        target_stats, shares, acfs, lags_ms, ccf, h1_rows, deciles, period_text
+        target_stats,
+        shares,
+        acfs,
+        lags_ms,
+        ccf,
+        h1_rows,
+        deciles,
+        period_text,
+        market_text,
     )
     (REPORTS_DIR / "exploration.md").write_text(text, encoding="utf-8")
     print(text)

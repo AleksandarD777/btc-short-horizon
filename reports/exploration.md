@@ -2,6 +2,12 @@
 
 Kept grid points from 01 Dec 20:00:42 UTC to 05 Dec 10:24:07 UTC (294,604 of 311,006).
 
+### The market
+
+Spot mid between 42,002 and 60,751 USD; hourly realised volatility of the 1 s return between 26 and 343 bp per hour (kept seconds, scaled to a full hour).
+
+![Market overview](reports/figures/market_overview.png)
+
 ### Targets
 
 | | n | exact zeros | std (bp) | excess kurtosis | q1 | q5 | q25 | q50 | q75 | q95 | q99 |

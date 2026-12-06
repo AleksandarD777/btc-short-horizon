@@ -413,3 +413,81 @@ def clock_by_second(
         "out of sample, 95% bands resampling whole hours)"
     )
     return fig
+
+
+def market_overview(
+    minute_us: np.ndarray,
+    minute_mid: np.ndarray,
+    vol_hour_us: np.ndarray,
+    vol_bp: np.ndarray,
+    folds: list,
+    gap_spans: list[tuple[int, int]],
+    late_spans: list[tuple[int, int]],
+    cutoff_us: int,
+) -> Figure:
+    """Plot the spot mid and its hourly volatility with folds, gaps and the cutoff.
+
+    One figure a reader can place every other result on: which market the
+    data covers, where the test folds fall, where data was lost, and where
+    the holdout starts (not shown: it was read once, at the end).
+    """
+    fig = Figure(figsize=(11, 6), layout="constrained")
+    top, bottom = fig.subplots(2, 1, sharex=True)
+    top.plot(us_to_dates(minute_us), minute_mid, color="C0", lw=0.8)
+    top.set_ylabel("Spot mid price (USD, median per minute)")
+    bottom.step(us_to_dates(vol_hour_us), vol_bp, where="post", color="C1")
+    bottom.set_ylabel("Hourly realised volatility\nof 1 s mid returns (bp per hour)")
+    bottom.set_xlabel("Time (UTC)")
+    for ax in (top, bottom):
+        # The first fold's test starts after the only stretch never tested.
+        ax.axvspan(
+            *us_to_dates([int(minute_us[0]), folds[0].test_start_us]),
+            color="grey",
+            alpha=0.12,
+            label="training only",
+        )
+        for fold in folds:
+            ax.axvline(
+                us_to_dates([fold.test_start_us])[0], color="grey", ls=":", lw=0.8
+            )
+        for spans, color, label in [
+            (gap_spans, "red", "gap"),
+            (late_spans, "C1", "late delivery, dropped"),
+        ]:
+            for k, (start, end) in enumerate(spans):
+                ax.axvspan(
+                    *us_to_dates([start, end]),
+                    color=color,
+                    alpha=0.35,
+                    lw=1.5,  # a 2 s gap is otherwise thinner than a pixel
+                    label=label if k == 0 else None,
+                )
+        ax.axvline(us_to_dates([cutoff_us])[0], color="black", lw=1.2)
+        ax.grid(True, alpha=0.3)
+    top.annotate(
+        "holdout cutoff: last 20%,\nevaluated once, not shown",
+        (us_to_dates([cutoff_us])[0], np.nanmax(minute_mid)),
+        xytext=(-6, 0),
+        textcoords="offset points",
+        ha="right",
+        va="top",
+        fontsize="small",
+    )
+    for fold in folds:
+        top.annotate(
+            str(fold.index),
+            (us_to_dates([fold.test_start_us])[0], np.nanmin(minute_mid)),
+            xytext=(2, 2),
+            textcoords="offset points",
+            fontsize="x-small",
+            color="grey",
+        )
+    # The bottom panel starts calm, so its upper left is the one empty corner.
+    bottom.legend(fontsize="small", loc="upper left")
+    bottom.xaxis.set_major_formatter(DateFormatter("%d %b %H:%M"))
+    bottom.tick_params(axis="x", labelrotation=30)
+    fig.suptitle(
+        "Spot BTCUSDT over the collection period: price, volatility, test folds "
+        "(dotted, numbered) and lost data"
+    )
+    return fig
