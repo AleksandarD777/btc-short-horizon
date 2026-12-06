@@ -84,6 +84,12 @@ Rough check, minute vs :30 placebo: Δ trades -0.10 [-0.12, -0.07], Δ volume +0
 | 5 min | 1.17 | +0.06 [+0.00, +0.12] | 1.14 | +0.09 [+0.03, +0.15] |
 | minute | 1.10 | reference | 1.05 | reference |
 
+The four classes side by side, ±30 s. The detailed panels below show the full −180…+60 s window, each class against its reference.
+
+![Event study, compact](reports/figures/event_study_compact.png)
+
+**Detailed panels**
+
 ![Event study, trades](reports/figures/event_study_trades.png)
 
 ![Event study, volume](reports/figures/event_study_volume.png)

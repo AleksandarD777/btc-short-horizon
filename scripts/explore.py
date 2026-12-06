@@ -361,6 +361,12 @@ def markdown(
                 f"| {a['ratio']:.2f} | {'reference' if ref else cell(a)} |"
             )
         out.append("")
+    out.append(
+        "The four classes side by side, ±30 s. The detailed panels below show "
+        "the full −180…+60 s window, each class against its reference.\n"
+    )
+    out.append("![Event study, compact](reports/figures/event_study_compact.png)\n")
+    out.append("**Detailed panels**\n")
     for name in ["trades", "volume", "abs_return"]:
         out.append(f"![Event study, {name}](reports/figures/event_study_{name}.png)\n")
     out += deciles_markdown(deciles)
@@ -454,6 +460,9 @@ def main() -> int:
         plots.event_study(
             offsets, curves[label], counts, label, panels, clocks[key]
         ).savefig(FIGURE_DIR / f"event_study_{key}.png", dpi=110)
+    plots.event_study_compact(offsets, curves, counts).savefig(
+        FIGURE_DIR / "event_study_compact.png", dpi=110
+    )
 
     # 5. Mean y5 by decile of each baseline feature.
     deciles = feature_deciles(data_dir, period.cutoff_us, rng)

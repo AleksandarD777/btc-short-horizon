@@ -151,6 +151,47 @@ def event_study(
     return fig
 
 
+def event_study_compact(
+    offsets_s: np.ndarray,
+    curves_by_measure: dict[str, dict[str, tuple[np.ndarray, np.ndarray, np.ndarray]]],
+    counts: dict[str, int],
+    window_s: int = 30,
+) -> Figure:
+    """Plot the four boundary classes together, one panel per measure, near 0."""
+    fig = Figure(figsize=(11, 3.4), layout="constrained")
+    axes = fig.subplots(1, len(curves_by_measure), sharex=True)
+    near = np.abs(offsets_s) <= window_s
+    # Minute boundaries are the reference, so they go in grey and first.
+    classes = [("minute", "grey"), ("5 min", "C2"), ("15 min", "C1"), ("hourly", "C0")]
+    for ax, (measure, curves) in zip(axes, curves_by_measure.items(), strict=True):
+        for cls, color in classes:
+            mid, lo, hi = curves[cls]
+            ax.fill_between(
+                offsets_s[near], lo[near], hi[near], color=color, alpha=0.12
+            )
+            ax.plot(
+                offsets_s[near],
+                mid[near],
+                color=color,
+                lw=1.1,
+                label=f"{cls} (n={counts[cls]})",
+            )
+        ax.axvline(0, color="black", lw=0.6)
+        ax.axvspan(-10, 0, color="red", alpha=0.08)
+        ax.axvspan(0, 10, color="blue", alpha=0.05)
+        ax.axhline(1, color="black", lw=0.4, ls=":")
+        ax.set_title(measure, fontsize="medium")
+        ax.set_xlabel("Seconds from boundary (s), 1 s bins")
+        ax.grid(True, alpha=0.3)
+    axes[0].set_ylabel("Ratio to −180…−60 s mean")
+    axes[0].legend(fontsize="small", loc="upper left")
+    fig.suptitle(
+        f"Spot activity ±{window_s} s around clock boundaries, 95% bands resampling "
+        "whole hours (red: last 10 s before, blue: first 10 s after)"
+    )
+    return fig
+
+
 def baseline_folds(per_fold: dict[int, list[dict]], models: list[str]) -> Figure:
     """Plot R²_zero and IC per walk-forward fold, per model and horizon."""
     fig = Figure(figsize=(11, 3.2 * len(per_fold) + 0.6), layout="constrained")
