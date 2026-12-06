@@ -209,3 +209,39 @@ def bootstrap_bin_means(sums, counts, n_boot: int, rng: np.random.Generator):
     spread_draws = draws[:, -1] - draws[:, 0]
     s_lo, s_hi = np.nanpercentile(spread_draws, [2.5, 97.5])
     return (mean, lo, hi), (float(mean[-1] - mean[0]), float(s_lo), float(s_hi))
+
+
+# --- market overview ---------------------------------------------------------------
+
+
+def hourly_realised_vol(
+    t_us: np.ndarray, r1_bp: np.ndarray, keep: np.ndarray
+) -> tuple[np.ndarray, np.ndarray]:
+    """Return (hour_start_us, vol_bp): realised volatility of kept 1 s returns.
+
+    vol = sqrt(sum r² · 3600 / n_kept), so an hour with a gap is scaled up
+    to a full hour and stays comparable. NaN when under half the hour's
+    seconds are kept (or a return is missing): too little to describe it.
+    """
+    hours = t_us // (3600 * US_PER_S)
+    starts, index = np.unique(hours, return_inverse=True)
+    good = keep & np.isfinite(r1_bp)
+    sum_sq = np.bincount(index, weights=np.where(good, r1_bp, 0.0) ** 2)
+    n_kept = np.bincount(index, weights=good.astype(float))
+    with np.errstate(divide="ignore", invalid="ignore"):
+        vol = np.sqrt(sum_sq * 3600 / n_kept)
+    vol[n_kept < 1800] = np.nan
+    return starts * (3600 * US_PER_S), vol
+
+
+def dropped_spans(
+    t_us: np.ndarray, reasons: np.ndarray, reason: str
+) -> list[tuple[int, int]]:
+    """Return (first_us, last_us) of each run of grid seconds with this drop reason.
+
+    The grid is contiguous, so a run is a stretch of consecutive rows.
+    """
+    hit = np.concatenate([[False], reasons == reason, [False]])
+    edges = np.flatnonzero(hit[1:] != hit[:-1])
+    starts, ends = edges[::2], edges[1::2]  # ends are exclusive
+    return [(int(t_us[s]), int(t_us[e - 1])) for s, e in zip(starts, ends, strict=True)]

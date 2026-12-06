@@ -109,3 +109,33 @@ def test_bin_means_pool_hours_by_rows_not_by_hour():
     assert s_lo < spread < s_hi
     assert lo[1] == hi[1] == 1.0  # every hour agrees on bin 1: no spread
     assert lo[0] < 3.0 < hi[0]
+
+
+def test_hourly_realised_vol_scales_a_half_kept_hour_and_drops_a_thin_one():
+    from research.explore import hourly_realised_vol
+
+    us = 1_000_000
+    t = np.arange(0, 7200, dtype=np.int64) * us  # two full hours
+    r = np.full(7200, 2.0)
+    keep = np.ones(7200, dtype=bool)
+    keep[:1800] = False  # hour 0 has exactly half its seconds kept
+    keep[3600:5400] = False  # hour 1 too, then drop one more second
+    keep[5400] = False
+    starts, vol = hourly_realised_vol(t, r, keep)
+    assert starts.tolist() == [0, 3600 * us]
+    # 1800 kept returns of 2 bp scaled to a full hour: sqrt(1800·4·3600/1800).
+    assert vol[0] == pytest.approx(np.sqrt(4 * 3600))
+    assert np.isnan(vol[1])  # 1799 kept: under half
+
+
+def test_dropped_spans_finds_runs_and_single_seconds():
+    from research.explore import dropped_spans
+
+    t = np.arange(10, dtype=np.int64) * 1_000_000
+    reasons = np.array(["", "both", "both", "", "late", "", "", "both", "", ""])
+    assert dropped_spans(t, reasons, "both") == [
+        (1_000_000, 2_000_000),
+        (7_000_000, 7_000_000),
+    ]
+    assert dropped_spans(t, reasons, "late") == [(4_000_000, 4_000_000)]
+    assert dropped_spans(t, reasons, "feature") == []
