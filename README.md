@@ -11,9 +11,9 @@ forecast?
 
 **The answer:** no, not for direction. The bursts are real, but they are bursts
 of activity, not of direction. A simple model of pressure in the order book
-forecasts the direction a little, in every test period, and the clock adds
-nothing to it. For the *size* of the next move the clock gives a small hint, not
-more.
+forecasts the direction 5 seconds ahead a little, and the clock adds nothing to
+it. For the *size* of the next move the clock helps a little, and that holds on
+the holdout.
 
 The full argument is in `notebooks/report.ipynb`. Every choice, including the
 ones I dropped, is in `DECISIONS.md`.
@@ -67,29 +67,34 @@ The code refuses to read holdout rows otherwise.
 
 ## What I found
 
-<!-- Numbers are preliminary (data up to 2 Dec); rerun at freeze. -->
-
-- **The data.** About 99.5% uptime. The gaps are two planned restarts, a 6-minute
-  freeze when another user's job ran out of memory on the shared server, a short
-  network stall, and moments when Binance itself sent futures quotes late. Every
-  affected second is dropped and counted. Details: `reports/data_quality.md`.
+- **The data.** About 99.8% uptime. The gaps are two planned restarts, a 6-minute
+  freeze when another user's job ran out of memory on the shared server, and a
+  short network stall. Binance also sent futures quotes late at busy moments;
+  that costs about one second in twenty. Every affected second is dropped and
+  counted. Details: `reports/data_quality.md`.
 - **The baseline** (a ridge regression on imbalance, order flow, recent returns
-  and the futures-spot gap) explains about 6% of the 5-second move and 1% of the
-  30-second move, compared with predicting no move. It holds in every test
-  period. The book imbalance on both venues does most of the work, and the large
-  weights keep their sign in every period. It is short-lived: fed one second late,
-  the model loses about two thirds of its skill. Details: `reports/baseline.md`.
+  and the futures-spot gap) explains about 1.3% of the 5-second move and 0.5% of
+  the 30-second move, compared with predicting no move. At 5 seconds it is above
+  zero in every test period, strongest on the calm first day. The book imbalance
+  on both venues does most of the work, and the large weights keep their sign in
+  every period. It is short-lived: fed one second late, the 5-second model loses
+  most of its skill. Details: `reports/baseline.md`.
 - **The clock** adds nothing to the direction forecast. The result holds whether
-  the model shrinks its weights a lot or a little. Details: `reports/clock.md`.
+  the model shrinks its weights a lot or a little. For the size of the next
+  5-second move, the clock cuts the error near boundaries a little, in every test
+  period. Details: `reports/clock.md`.
 - **Polymarket.** No sign of anyone pushing the price before short-bet settlement.
   For hourly bets there are too few events to tell.
-- **What it is worth.** Trading the forecast breaks even at a round-trip cost of
-  about 1 to 1.5 bp, with no delay. A retail taker pays about 5 bp, so it is only
-  useful to a market maker. The 5-second forecast's size is close to right: on
+- **What it is worth.** Trading the 5-second forecast breaks even at a round-trip
+  cost of about 1.5 bp, with no delay. A retail taker pays about 5 bp, so it is
+  only useful to a market maker. The forecast's size is close to right: on
   average, the move that follows is about as big as forecast. But it is rarely big
   enough to trade on, so the rule trades only its far tail. Details:
   `reports/costs.md`.
-- **Holdout.** Evaluated once at the end: `reports/holdout.md`.
+- **Holdout**, evaluated once at the end. The 5-second forecast holds, a little
+  weaker, and so do the size result and the break-even cost. The 30-second
+  forecast fades to about zero, and the clock still adds nothing to direction.
+  Details: `reports/holdout.md`.
 
 The weighted mid price is not a separate feature: its distance from the mid
 equals the imbalance times half the spread, so the imbalance feature carries it.
