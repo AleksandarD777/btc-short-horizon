@@ -140,9 +140,10 @@ def markdown(
         "on all test folds pooled (reports/alpha.md). Gain = R²_zero(ridge + clock) − R²_zero(ridge), in "
         "percentage points, with 95% bands resampling whole UTC hours. "
         f"Diebold–Mariano: t on the squared-error difference, Newey–West lag "
-        f"{NW_LAG} for the label overlap; positive favours the clock. Errors also "
-        "cluster within the minute after a boundary, which lag 5 does not cover, "
-        "so the hour-block band is the one to trust.\n"
+        f"{NW_LAG}; positive favours the clock. Lag {NW_LAG} covers the y5 label "
+        "overlap (4 s) but not y30's (29 s), so the y30 DM column is indicative "
+        "only. Errors also cluster within the minute after a boundary, which "
+        "neither lag covers, so the hour-block band is the one to trust.\n"
     )
     for h, res in results.items():
         a_base, a_clock = res["alphas"]
