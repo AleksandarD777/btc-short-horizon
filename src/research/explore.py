@@ -79,11 +79,6 @@ def boundary_class(boundary_s: int) -> str:
     return "minute"
 
 
-def is_funding(boundary_s: int) -> bool:
-    """Return True for a funding boundary (00:00, 08:00 or 16:00 UTC)."""
-    return boundary_s % FUNDING_PERIOD_S == 0
-
-
 def per_second(ts_us: np.ndarray, weights, first_s: int, n_s: int) -> np.ndarray:
     """Sum weights (or count rows) into 1 s bins [first_s, first_s + n_s)."""
     index = ts_us // US_PER_S - first_s

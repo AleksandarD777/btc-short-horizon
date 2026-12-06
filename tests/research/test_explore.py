@@ -10,7 +10,6 @@ from research.explore import (
     distribution_stats,
     event_windows,
     hour_sums,
-    is_funding,
     per_second,
     quantile_bins,
     window_has_funding,
@@ -33,11 +32,6 @@ def test_boundary_classes_are_exclusive():
     assert boundary_class(HOUR_S + 15 * 60) == "15 min"
     assert boundary_class(HOUR_S + 10 * 60) == "5 min"
     assert boundary_class(HOUR_S + 7 * 60) == "minute"
-
-
-def test_funding_hours_are_00_08_16_utc():
-    assert is_funding(HOUR_S) and is_funding(HOUR_S + 8 * 3600)
-    assert not is_funding(HOUR_S + 3600)
 
 
 def test_per_second_bins_by_whole_second():
