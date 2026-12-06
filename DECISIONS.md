@@ -240,3 +240,9 @@ A practitioner would ask what drives the forecast and whether its size can be tr
 ## 6 Dec: Accepted the shrinkage picked on the final data
 
 On all the data the shrinkage check picked new values: 1000 for both 5-second models and 10000 for the 30-second clock model. On 3 Dec I had decided to accept whatever it picks at freeze, so freeze day has no judgement calls. At 5 seconds the choice barely matters.
+
+---
+
+## 6 Dec: Two figures and one sentence after a self-review
+
+After the holdout I read the repo as a reviewer would. Two things a reader needs were missing: one picture of the market over the whole period (price, hourly volatility, test folds, gaps and late stretches, holdout marked but not shown), and the four boundary classes side by side on one event-study figure instead of fifteen panels. One sentence was wrong: the Diebold–Mariano lag of 5 covers the 5-second label overlap, not the 30-second one, so that column is indicative only. Nothing in the model, the data, the targets or the holdout changed.
