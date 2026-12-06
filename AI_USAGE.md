@@ -21,3 +21,10 @@ worse than a coin flip (31% right) while its forecasts were clearly correlated w
 the target. That mismatch gave it away; a zero forecast now counts as half right,
 so every model is scored on the same rows. The other mistakes it made, and how each
 was caught, are listed in `notes/ai_mistakes.md`.
+
+Most of them were caught by a check set up in advance: a new test that had to fail
+before it was trusted, two numbers that should agree and did not, or a review pass.
+The ones I worry about most are claims written ahead of the evidence: a sentence in
+the notebook that no result backed yet, and a chart described as cleaner than it
+was. So at the end I checked every claim in the text against the report it points
+to.
