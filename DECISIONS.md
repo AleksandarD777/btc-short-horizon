@@ -297,3 +297,9 @@ I first cut it as extra code. Then I wondered what a practitioner would care abo
 ## 4 Dec: Showed model weights and forecast calibration
 
 A practitioner would ask what drives the forecast and whether its size can be trusted. So the notebook now shows each feature's weight across test periods, and how the average move compares with the forecast in ten groups. Both reuse results I already had. I did not try a tree model: it would add a dependency and tuning time, and the ridge already answers the question.
+
+---
+
+## 6 Dec: Accepted the shrinkage picked on the final data
+
+On all the data, the alpha check picked different values than before: 1000 for both 5-second models, and 10000 for the 30-second clock model. I had decided on 3 Dec to accept whatever it picks at freeze, so freeze day has no judgement calls. At 5 seconds the choice barely matters: from 0.1 to 1000 the error changes by less than 0.01%.
