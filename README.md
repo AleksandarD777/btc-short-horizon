@@ -2,8 +2,8 @@ Aleksandar Daskalov — amdaskalov@gmail.com
 
 # BTC short-horizon forecasting (Raven challenge)
 
-I recorded Binance's Bitcoin feeds live for about five days and tried to forecast
-the spot mid price 5 and 30 seconds ahead.
+I recorded Binance's Bitcoin feeds live for about five days, on a small rented
+server (a VPS), and tried to forecast the spot mid price 5 and 30 seconds ahead.
 
 **My question:** trading bursts right after round clock times (every minute, more
 at 5, 15 and 60 minutes). Does knowing where we are in that cycle improve the
@@ -65,6 +65,17 @@ refuses to read holdout rows otherwise.
 | `notes/` | incidents, the freeze checklist, mistakes the AI made |
 
 ## What I found
+
+Headline numbers for the baseline, out of sample. Share explained is against a
+"no move" forecast; right direction counts moves above 1 bp at 5 s and 2.5 bp at
+30 s.
+
+| | 5 s, walk-forward | 5 s, holdout | 30 s, walk-forward | 30 s, holdout |
+|---|---|---|---|---|
+| share explained (R² vs zero) | 1.27% | 0.80% | 0.46% | 0.06% |
+| correlation (IC) | 0.112 | 0.090 | 0.062 | 0.032 |
+| right direction | 57.6% | 55.6% | 53.8% | 52.7% |
+| typical error (RMSE, bp) | 5.10 | 6.36 | 12.18 | 15.39 |
 
 - **The data.** About 99.8% uptime. The gaps: two planned restarts, a 6-minute
   freeze of the shared server, and a short network stall. Binance also sent
